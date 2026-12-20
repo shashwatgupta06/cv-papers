@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Every computer vision, vision-language (VLM) and vision-language-action (VLA) paper on arXiv — searchable, with a personal library: categories, flags and notes.">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="CV Papers">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>CV Papers</title>
+<link rel="stylesheet" href="app.css?v=dev">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Sections">
+    <div class="side-brand"><img src="icon-192.png" alt=""><div><b>CV Papers</b><span>Vision · VLM · VLA</span></div></div>
+    <nav class="side-nav" id="side-nav"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+
+  <div class="content">
+    <header class="navbar" id="navbar"><div class="navbar-in" id="navbar-in"></div></header>
+    <main id="main"></main>
+  </div>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-bar">
+    <span class="sheet-bar-title" id="sheet-title"></span>
+    <button class="tbtn close" id="sheet-close" aria-label="Close"></button>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+</section>
+
+<div class="hud" id="toast" role="status" hidden></div>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+<script src="app.js?v=dev"></script>
+</body>
+</html>

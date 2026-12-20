@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8E8CF8"/><stop offset=".5" stop-color="#5856D6"/><stop offset="1" stop-color="#2E2C8F"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E6F5"/>
+    </linearGradient>
+    <radialGradient id="iris" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#1B1A5E"/><stop offset=".55" stop-color="#3C3AB8"/><stop offset=".85" stop-color="#7A78F0"/><stop offset="1" stop-color="#5856D6"/>
+    </radialGradient>
+    <radialGradient id="shine" cx=".3" cy=".15" r=".8">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="drop" x="-.3" y="-.3" width="1.6" height="1.6">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="22"/><feOffset dy="20"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#shine)"/>
+  <!-- back pages -->
+  <g filter="url(#drop)">
+    <rect x="300" y="196" width="470" height="600" rx="44" fill="#fff" opacity=".35" transform="rotate(8 535 496)"/>
+    <rect x="262" y="214" width="470" height="600" rx="44" fill="url(#page)"/>
+  </g>
+  <!-- text lines -->
+  <g fill="#C9C8EE">
+    <rect x="322" y="282" width="270" height="30" rx="15"/>
+    <rect x="322" y="336" width="200" height="22" rx="11" fill="#DCDBF3"/>
+  </g>
+  <g fill="#E2E1F5">
+    <rect x="322" y="668" width="350" height="22" rx="11"/>
+    <rect x="322" y="712" width="290" height="22" rx="11"/>
+  </g>
+  <!-- eye / lens -->
+  <g transform="translate(497 512)">
+    <path d="M-190 0 C-120 -105 120 -105 190 0 C120 105 -120 105 -190 0 Z" fill="#EEEDFB" stroke="#5856D6" stroke-width="16" stroke-linejoin="round"/>
+    <circle r="78" fill="url(#iris)"/>
+    <circle r="32" fill="#0E0D3A"/>
+    <circle cx="-26" cy="-28" r="16" fill="#fff" opacity=".9"/>
+  </g>
+  <!-- bookmark ribbon -->
+  <path d="M640 214 h64 v150 l-32 -26 l-32 26 z" fill="#FF9F0A"/>
+</svg>

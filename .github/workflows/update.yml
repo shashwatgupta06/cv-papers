@@ -1,0 +1,70 @@
+name: Update index and deploy
+
+on:
+  schedule:
+    - cron: "30 4 * * *"   # daily, after arXiv's overnight announcement
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", ".github/workflows/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore raw arXiv metadata
+        run: |
+          mkdir -p data/raw
+          if gh release download data --pattern raw.tar.gz --dir data; then
+            tar -xzf data/raw.tar.gz -C data && rm data/raw.tar.gz
+          else
+            echo "No saved metadata yet - doing a full harvest"
+          fi
+
+      - name: Harvest new and updated papers from arXiv
+        run: python -u scripts/harvest.py
+
+      - name: Build search shards
+        run: python scripts/build.py --compact
+
+      - name: Save raw metadata for the next run
+        run: |
+          tar -czf raw.tar.gz -C data raw
+          gh release view data >/dev/null 2>&1 || gh release create data --title "Raw arXiv metadata" --notes "Harvested arXiv metadata used to build the site. Updated by the daily workflow."
+          gh release upload data raw.tar.gz --clobber
+
+      - name: Stamp asset versions
+        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::8}-$(date +%s)/g" site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
