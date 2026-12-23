@@ -260,8 +260,8 @@ function topicNames(bits, max = 99) {
 }
 
 /* ---------------- UI state ---------------- */
-const S = Object.assign({ q: '', topics: [], topicMode: 'any', sort: 'new', yFrom: 0, yTo: 0, venue: '', venueOnly: false, unseen: false, libQ: '', libSort: 'added', nbQ: '' }, store.get(UI_KEY, {}));
-const saveUI = debounce(() => store.set(UI_KEY, { q: S.q, topics: S.topics, topicMode: S.topicMode, sort: S.sort, yFrom: S.yFrom, yTo: S.yTo, venue: S.venue, venueOnly: S.venueOnly, unseen: S.unseen, libQ: S.libQ, libSort: S.libSort }), 300);
+const S = Object.assign({ q: '', topics: [], topicMode: 'any', sort: 'new', yFrom: 0, yTo: 0, venue: '', venueOnly: false, unseen: false, libQ: '', libSort: 'added', libGroup: 'topic', nbQ: '' }, store.get(UI_KEY, {}));
+const saveUI = debounce(() => store.set(UI_KEY, { q: S.q, topics: S.topics, topicMode: S.topicMode, sort: S.sort, yFrom: S.yFrom, yTo: S.yTo, venue: S.venue, venueOnly: S.venueOnly, unseen: S.unseen, libQ: S.libQ, libSort: S.libSort, libGroup: S.libGroup }), 300);
 let VIEW = { name: 'home' };
 
 /* ---------------- header, status, tabs ---------------- */
@@ -441,23 +441,31 @@ function renderHome() {
   <aside class="side">
     <div class="glass card"><h2>Reading queue <button class="act" data-go="#/library/flag/to-read">All</button></h2>
       ${queue.length ? queue.map(p => `<button class="srow" data-go="#/read/${esc(p.id)}"><span>${chk(p.id)}${esc(p.title)}</span><span class="n">${esc(readState(p.id).cls === 'new' ? 'not opened' : readState(p.id).label)}</span></button>`).join('') : '<div class="nodata">– Flag papers “To read” to build your queue</div>'}</div>
-    <div class="glass card fill"><h2>New papers <span class="muted" id="np-sub"></span></h2><div class="scroll" id="newpapers"><div class="loading"><div class="spinner"></div>Loading…</div></div></div>
+    <div class="glass card fill"><h2>Your library <button class="act" data-go="#/library">Open</button></h2><div class="scroll" id="quick"></div></div>
   </aside></div>`;
-  fillNewPapers();
+  fillQuick();
 }
-function fillNewPapers() {
-  const el = $('#newpapers'); if (!el) return;
-  if (!ROWS.length) return;
-  // newest papers, preferring the topics the library is about
+/* topic bits of a saved paper, from the live index when it is loaded */
+function bitsOf(p) { const i = ID2I.get(p.id); return i !== undefined ? ROWS[i][4] : (p.bits || 0); }
+/* primary topic: the first matching topic in the index's order (VLM, VLA, … come first) */
+function primaryTopic(p) { const t = topicNames(bitsOf(p), 1)[0]; return t || 'Other'; }
+function topicGroups(papers) {
+  const g = new Map();
+  for (const p of papers) { const t = primaryTopic(p); if (!g.has(t)) g.set(t, []); g.get(t).push(p); }
+  const order = META ? META.topics.map(t => t.name) : [];
+  return [...g].sort((x, y) => (x[0] === 'Other') - (y[0] === 'Other') || order.indexOf(x[0]) - order.indexOf(y[0]));
+}
+function fillQuick() {
+  const el = $('#quick'); if (!el) return;
   const papers = live(LIB.papers);
-  let mask = 0;
-  const tc = new Map();
-  for (const p of papers) for (let i = 0; i < 32; i++) if (p.bits >> i & 1) tc.set(i, (tc.get(i) || 0) + 1);
-  [...tc].sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([i]) => { mask |= 1 << i; });
-  const out = [];
-  for (let i = 0; i < ROWS.length && out.length < 40; i++) if (!mask || (ROWS[i][4] & mask)) out.push(rowObj(ROWS[i]));
-  $('#np-sub').textContent = mask ? 'in your topics' : 'latest on arXiv';
-  el.innerHTML = `<table><thead><tr><th>Paper</th><th>Date</th><th>State</th></tr></thead><tbody>${out.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title)}</td><td class="faint" style="white-space:nowrap">${fmtDate(r.ymd).replace(/ \d{4}$/, '')}</td><td>${stHtml(r.id)}</td></tr>`).join('')}</tbody></table>`;
+  if (!papers.length) { el.innerHTML = '<div class="nodata">– Save papers from Browse; they are grouped here by topic</div><div style="margin-top:12px"><button class="btn primary" data-go="#/browse">Browse papers</button></div>'; return; }
+  const groups = topicGroups(papers);
+  const recent = papers.slice().sort((a, b) => b.added - a.added).slice(0, 12);
+  el.innerHTML = `<div class="k" style="margin-bottom:6px">By topic</div>
+    ${groups.map(([t, ps]) => `<button class="srow" data-go="#/library/topic/${encodeURIComponent(t)}"><span>${esc(t)}</span><span class="n">${ps.length} · ${ps.filter(p => readState(p.id).cls === 'read').length} read</span></button>`).join('')}
+    ${liveCats().length ? `<div class="k" style="margin:16px 0 8px">Categories</div><div class="picker">${liveCats().map(c => `<button class="chip" data-go="#/library/cat/${esc(c.id)}"><span class="sw" style="background:${ccol(c.color)}"></span>${esc(c.name)}</button>`).join('')}</div>` : ''}
+    <div class="k" style="margin:16px 0 6px">Recently saved</div>
+    <table><tbody>${recent.map(p => `<tr data-go="#/read/${esc(p.id)}"><td class="t" title="${esc(p.title)}">${esc(p.title)}</td><td>${stHtml(p.id)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /* ---------------- Browse ---------------- */
@@ -534,11 +542,11 @@ const libList = new VList(k => paperRow(LIBITEMS[k], tokens(S.libQ), { note: tru
 function renderLibrary() {
   const kind = VIEW.kind, id = VIEW.id;
   const cats = liveCats(), flags = liveFlags(), papers = live(LIB.papers);
-  const valid = kind === 'all' || kind === 'notes' || kind === 'unread' || (kind === 'cat' && cats.some(c => c.id === id)) || (kind === 'flag' && flags.some(f => f.id === id));
+  const valid = kind === 'all' || kind === 'notes' || kind === 'unread' || (kind === 'topic' && id) || (kind === 'cat' && cats.some(c => c.id === id)) || (kind === 'flag' && flags.some(f => f.id === id));
   if (!valid) { go('#/library'); return; }
   const count = fn => papers.filter(fn).length;
-  const inK = (p, k, i) => k === 'all' ? true : k === 'notes' ? ((p.note || '').trim() || annsOf(p.id).length) : k === 'unread' ? readState(p.id).cls !== 'read' : k === 'cat' ? (p.cats || []).includes(i) : (p.flags || []).includes(i);
-  const title = kind === 'cat' ? LIB.cats[id].name : kind === 'flag' ? LIB.flags[id].name : kind === 'notes' ? 'With notes' : kind === 'unread' ? 'Not finished' : 'Library';
+  const inK = (p, k, i) => k === 'all' ? true : k === 'topic' ? (i === 'Other' ? !bitsOf(p) : topicNames(bitsOf(p)).includes(i)) : k === 'notes' ? ((p.note || '').trim() || annsOf(p.id).length) : k === 'unread' ? readState(p.id).cls !== 'read' : k === 'cat' ? (p.cats || []).includes(i) : (p.flags || []).includes(i);
+  const title = kind === 'topic' ? id : kind === 'cat' ? LIB.cats[id].name : kind === 'flag' ? LIB.flags[id].name : kind === 'notes' ? 'With notes' : kind === 'unread' ? 'Not finished' : 'Library';
   setHeader(title, `${nf.format(papers.length)} saved papers · ${nf.format(live(LIB.ann).length)} highlights`);
   const toks = tokens(S.libQ);
   let items = papers.filter(p => inK(p, kind, id));
@@ -546,27 +554,36 @@ function renderLibrary() {
   const sorts = { added: (a, b) => b.added - a.added, updated: (a, b) => b.updated - a.updated, opened: (a, b) => ((LIB.reads[b.id] || {}).updated || 0) - ((LIB.reads[a.id] || {}).updated || 0), new: (a, b) => b.ymd - a.ymd, title: (a, b) => a.title.localeCompare(b.title) };
   items.sort(sorts[S.libSort] || sorts.added);
   LIBITEMS = items;
-  const nav = (k, i, label, n, sw) => `<button class="srow" data-go="#/library/${k}${i ? '/' + esc(i) : ''}" style="${kind === k && (id || '') === (i || '') ? 'color:#fff;font-weight:600' : ''}"><span>${sw ? `<span class="chk" style="background:${sw};width:10px;height:10px;margin-right:12px"></span>` : ''}${esc(label)}</span><span class="n">${nf.format(n)}</span></button>`;
+  const grouped = S.libGroup !== 'none' && kind !== 'topic' && items.length > 0;
+  const groups = grouped ? topicGroups(items) : [];
+  const nav = (k, i, label, n, sw) => `<button class="srow" data-go="#/library/${k}${i ? '/' + esc(encodeURIComponent(i)) : ''}" style="${kind === k && (id || '') === (i || '') ? 'color:#fff;font-weight:600' : ''}"><span>${sw ? `<span class="chk" style="background:${sw};width:10px;height:10px;margin-right:12px"></span>` : ''}${esc(label)}</span><span class="n">${nf.format(n)}</span></button>`;
   const opt = (v, l) => `<option value="${v}"${S.libSort === v ? ' selected' : ''}>${l}</option>`;
   $('#main').innerHTML = `
   <div class="layout"><div class="main">
     <div class="toolbar"><div class="search">${ic('search')}<input id="libq" type="search" placeholder="Search your library, highlights and notes" value="${esc(S.libQ)}" autocomplete="off" aria-label="Search library">
       <button class="clear" data-act="clear-libq" aria-label="Clear" ${S.libQ ? '' : 'data-off'}>${ic('x')}</button></div>
+      <select class="sel" id="libgroup" aria-label="Group"><option value="topic"${S.libGroup !== 'none' ? ' selected' : ''}>Group by topic</option><option value="none"${S.libGroup === 'none' ? ' selected' : ''}>Single list</option></select>
       <select class="sel" id="libsort" aria-label="Sort">${opt('added', 'Recently saved')}${opt('opened', 'Recently read')}${opt('updated', 'Recently edited')}${opt('new', 'Newest paper')}${opt('title', 'Title')}</select>
       ${kind === 'cat' ? `<button class="btn glassy" data-act="edit-cat" data-id="${esc(id)}">${ic('tag')}Edit category</button>` : ''}</div>
     ${isPhone() ? `<div class="chips" style="margin-bottom:14px"><button class="chip${kind === 'all' ? ' on' : ''}" data-go="#/library">All</button><button class="chip${kind === 'unread' ? ' on' : ''}" data-go="#/library/unread">Not finished</button><button class="chip${kind === 'notes' ? ' on' : ''}" data-go="#/library/notes">Notes</button>${cats.map(c => `<button class="chip${kind === 'cat' && id === c.id ? ' on' : ''}" data-go="#/library/cat/${esc(c.id)}"><span class="sw" style="background:${ccol(c.color)}"></span>${esc(c.name)}</button>`).join('')}${flags.map(f => `<button class="chip${kind === 'flag' && id === f.id ? ' on' : ''}" data-go="#/library/flag/${esc(f.id)}"><span class="sw" style="background:${ccol(f.color)}"></span>${esc(f.name)}</button>`).join('')}<button class="chip ghost" data-act="new-cat">${ic('plus')}Category</button></div>` : ''}
-    <div class="toolbar" style="margin-bottom:10px"><span class="muted">${nf.format(items.length)} paper${items.length === 1 ? '' : 's'}</span></div>
-    <div class="glass listcard"><div class="vlist" id="vlist"></div>
+    <div class="toolbar" style="margin-bottom:10px"><span class="muted">${nf.format(items.length)} paper${items.length === 1 ? '' : 's'}${grouped ? ` in ${groups.length} topic${groups.length === 1 ? '' : 's'}` : ''}</span></div>
+    ${grouped ? `<div class="chips" style="margin-bottom:14px">${groups.map(([t, ps], gi) => `<button class="chip" data-jump="tg-${gi}">${esc(t)} <span class="n">${ps.length}</span></button>`).join('')}</div>
+      ${groups.map(([t, ps], gi) => `<div class="glass listcard tgroup" id="tg-${gi}" style="margin-bottom:16px"><h2 style="padding:14px 20px 4px;margin:0">${esc(t)}<span class="muted" style="font-weight:450">${ps.length} paper${ps.length === 1 ? '' : 's'} · ${ps.filter(p => readState(p.id).cls === 'read').length} read</span></h2>
+        <div class="plist">${ps.map(p => `<div class="prow${readState(p.id).cls !== 'new' ? ' seen' : ''}" data-id="${esc(p.id)}">${paperRow({ ...p, bits: bitsOf(p) }, tokens(S.libQ), { note: true, counts: true })}</div>`).join('')}</div></div>`).join('')}` : ''}
+    <div class="glass listcard" ${grouped ? 'hidden' : ''}><div class="vlist" id="vlist"></div>
       ${items.length ? '' : papers.length ? `<div class="empty"><b>Nothing here yet</b>${toks.length ? 'No saved paper matches this search.' : 'Open a paper and file it here from its Paper tab.'}</div>` : '<div class="empty"><b>Your library is empty</b>Tap the bookmark on any paper in Browse to save it, then file it into categories, flag it and take notes.</div>'}</div>
   </div>
   <aside class="side">
     <div class="glass card"><h2>Library</h2>${nav('all', '', 'All saved', papers.length)}${nav('unread', '', 'Not finished', count(p => readState(p.id).cls !== 'read'))}${nav('notes', '', 'With notes or highlights', count(p => (p.note || '').trim() || annsOf(p.id).length))}</div>
-    <div class="glass card fill"><h2>Categories <button class="act" data-act="new-cat">New</button></h2><div class="scroll">
+    <div class="glass card fill"><h2>Topics</h2><div class="scroll">
+      ${topicGroups(papers).length ? topicGroups(papers).map(([t, ps]) => nav('topic', t, t, papers.filter(p => t === 'Other' ? !bitsOf(p) : topicNames(bitsOf(p)).includes(t)).length)).join('') : '<div class="nodata">– Saved papers are grouped here by topic</div>'}
+      <div class="k" style="margin:18px 0 6px;display:flex;justify-content:space-between">Categories <button class="act" data-act="new-cat" style="color:var(--acc);text-transform:none;letter-spacing:0">New</button></div>
       ${cats.length ? cats.map(c => nav('cat', c.id, c.name, count(p => (p.cats || []).includes(c.id)), ccol(c.color))).join('') : '<div class="nodata">– Create categories to file papers. Use “Parent / Child” for sub-categories.</div>'}
       <div class="k" style="margin:18px 0 6px">Flags</div>${flags.map(f => nav('flag', f.id, f.name, count(p => (p.flags || []).includes(f.id)), ccol(f.color))).join('')}</div></div>
   </aside></div>`;
   libList.mount($('#vlist'));
-  libList.setCount(items.length, true);
+  libList.setCount(grouped ? 0 : items.length, true);
+  $('#libgroup').onchange = e => { S.libGroup = e.target.value; saveUI(); renderLibrary(); };
   $('#libq').addEventListener('input', debounce(e => { S.libQ = e.target.value; saveUI(); const pos = e.target.selectionStart; renderLibrary(); const q = $('#libq'); q.focus(); q.setSelectionRange(pos, pos); }, 200));
   $('#libsort').onchange = e => { S.libSort = e.target.value; saveUI(); renderLibrary(); };
 }
@@ -776,6 +793,8 @@ document.addEventListener('click', async e => {
   if (sv && !t.closest('.rpanel')) { e.stopPropagation(); toggleSave(sv.dataset.save); return; }
   const g = t.closest('[data-go]');
   if (g && g.dataset.go) { e.preventDefault(); go(g.dataset.go); return; }
+  const jp = t.closest('[data-jump]');
+  if (jp) { const el = document.getElementById(jp.dataset.jump); if (el) el.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const tp = t.closest('[data-topic]');
   if (tp) {
     const name = tp.dataset.topic;
@@ -819,7 +838,7 @@ listeners.add(what => {
   setStatus();
   if (what === 'rows' || what === 'meta') {
     if (VIEW.name === 'browse') { if (what === 'meta') renderBrowse(); else applyFilter(true); }
-    else if (VIEW.name === 'home') fillNewPapers();
+    else if (VIEW.name === 'home') fillQuick();
     return;
   }
   if (VIEW.name === 'read') return; // the reader updates itself
