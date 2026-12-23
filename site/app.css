@@ -445,3 +445,7 @@ footer.foot { margin-top: 30px; color: var(--faint); font-size: 11.5px; text-ali
 .mini .mm { grid-column: 2; font-size: 11.5px; color: var(--faint); display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; }
 .mini .mm .st { font-size: 11.5px; }
 .mini:hover .mt { color: #fff; }
+
+.side.match { position: static; max-height: none; }
+.side.match .fill { min-height: 240px; }
+@media (max-width: 1200px) { .side.match { height: auto !important; } }

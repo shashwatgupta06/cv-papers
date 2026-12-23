@@ -438,12 +438,22 @@ function renderHome() {
         ${cont.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title)}</td><td>${stHtml(r.id)}</td><td><div class="bar"><i style="width:${Math.round((r.frac || 0) * 100)}%"></i></div></td></tr>`).join('')}</tbody></table>` : '<div class="nodata">– Nothing in progress. Open any paper to start reading.</div>'}</div>
     </div>
   </div>
-  <aside class="side">
+  <aside class="side match">
     <div class="glass card"><h2>Reading queue <button class="act" data-go="#/library/flag/to-read">All</button></h2>
       ${queue.length ? queue.map(p => mini(p)).join('') : '<div class="nodata">– Flag papers “To read” to build your queue</div>'}</div>
     <div class="glass card fill"><h2>Your library <button class="act" data-go="#/library">Open</button></h2><div class="scroll" id="quick"></div></div>
   </aside></div>`;
   fillQuick();
+  matchSide();
+}
+/* side panel ends where the main column ends; its long card scrolls inside (wide screens only) */
+let sideRO = null;
+function matchSide() {
+  if (sideRO) sideRO.disconnect();
+  const side = $('.side.match'), main = side && side.parentElement.querySelector('.main');
+  if (!side || !main) return;
+  const apply = () => { side.style.height = matchMedia('(min-width: 1201px)').matches ? main.offsetHeight + 'px' : ''; };
+  sideRO = new ResizeObserver(apply); sideRO.observe(main); apply();
 }
 /* compact paper item used in side panels */
 function mini(p, extra) {
