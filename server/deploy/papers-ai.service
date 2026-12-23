@@ -1,0 +1,16 @@
+[Unit]
+Description=CV Papers - Ask Claude service
+After=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__HOME__/papers-ai
+Environment=HOME=__HOME__
+Environment=PATH=__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=__HOME__/papers-ai/.venv/bin/python -m papers_ai --config __HOME__/papers-ai/config.json
+Restart=on-failure
+# The VM has 1 GB RAM; this also caps the claude -p child processes.
+MemoryMax=650M
+
+[Install]
+WantedBy=multi-user.target

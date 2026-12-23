@@ -1,16 +1,17 @@
-/* CV Papers — browse every arXiv computer-vision / VLM / VLA paper; keep a library with categories, flags and notes.
+/* CV Papers — every arXiv computer-vision / VLM / VLA paper, with a reading library.
    Data: data/meta.json, data/idx/<year>.json (search rows), data/abs/<yyyy-mm>.json (abstracts, on demand).
-   Library: localStorage, optionally synced to a private GitHub gist with the user's own token. */
+   Library (papers, categories, flags, highlights, notes, Claude threads, reading progress): localStorage,
+   optionally synced to a private GitHub gist. Claude answers come from the owner's papers-ai service. */
 'use strict';
 
 /* ---------------- icons ---------------- */
 const P = {
+  home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
-  filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
   bookmarkf: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="currentColor"/>',
   books: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.9 15.5-3.8 1z"/>',
-  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  note: '<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8 9h8M8 13h5"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
@@ -19,34 +20,40 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   tag: '<path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-  note: '<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8 9h8M8 13h5"/>',
   sync: '<path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
   down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   up: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  all: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
   chev: '<path d="m9 5 7 7-7 7"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
+  send: '<path d="M4 12l16-8-6 16-2-7z"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  toc: '<path d="M4 6h16M4 12h10M4 18h13"/>',
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 
 /* ---------------- helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = ymd => { const y = Math.floor(ymd / 10000), m = Math.floor(ymd / 100) % 100, d = ymd % 100; return `${d > 1 ? d + ' ' : ''}${MONTHS[m - 1] || ''} ${y}`; };
 const nf = new Intl.NumberFormat();
 const now = () => Date.now();
-const uid = p => p + '-' + Math.random().toString(36).slice(2, 9);
+const uid = p => p + '-' + Math.random().toString(36).slice(2, 9) + now().toString(36).slice(-3);
+const ago = t => { const s = (now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; if (s < 86400 * 30) return Math.round(s / 86400) + ' d ago'; return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const isWide = () => matchMedia('(min-width: 900px)').matches;
-function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+const isPhone = () => matchMedia('(max-width: 899px)').matches;
+function debounce(fn, ms) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.flush = (...a) => { clearTimeout(t); fn(...a); }; return d; }
 function monthOf(id) {
   let m = /^(\d\d)(\d\d)\.\d+/.exec(id);
   if (m) return `20${m[1]}-${m[2]}`;
@@ -54,37 +61,61 @@ function monthOf(id) {
   if (m) { const yy = +m[1]; return `${yy > 90 ? 1900 + yy : 2000 + yy}-${m[2]}`; }
   return null;
 }
+const COLORS = { red: '#FF453A', orange: '#FF9F0A', yellow: '#FFD60A', green: '#30D158', teal: '#40C8E0', blue: '#0A84FF', purple: '#BF5AF2', pink: '#FF375F', brown: '#AC8E68', gray: '#98989D' };
+const ccol = c => COLORS[c] || COLORS.gray;
+const HL = [
+  { id: 'key', name: 'Key idea', c: '#FFD60A' }, { id: 'got', name: 'Got it', c: '#30D158' }, { id: 'def', name: 'Definition', c: '#64D2FF' },
+  { id: 'confusing', name: 'Confusing', c: '#FF453A' }, { id: 'asked', name: 'Asked Claude', c: '#BF5AF2' },
+];
+const hlOf = id => HL.find(h => h.id === id) || HL[0];
 
-const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'brown', 'gray'];
-const cvar = c => `var(--${COLORS.includes(c) ? c : 'gray'})`;
+/* ---------------- markdown with math ---------------- */
+function renderMd(text) {
+  const src = String(text || '');
+  const math = [];
+  // protect math from the markdown parser
+  const prot = src.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g, (m, a, b, c, d) => {
+    math.push({ tex: a || b || c || d, display: !!(a || b) }); return `\u0000M${math.length - 1}\u0000`;
+  });
+  let html = window.marked ? marked.parse(prot, { breaks: true, gfm: true }) : esc(prot).replace(/\n/g, '<br>');
+  html = html.replace(/\u0000M(\d+)\u0000/g, (_, i) => {
+    const m = math[+i];
+    try { return window.katex ? katex.renderToString(m.tex, { displayMode: m.display, throwOnError: false, output: 'html' }) : esc(m.tex); } catch { return esc(m.tex); }
+  });
+  return window.DOMPurify ? DOMPurify.sanitize(html, { ADD_ATTR: ['target'] }) : html;
+}
 
-/* ---------------- library (local + gist sync) ---------------- */
-const LIB_KEY = 'cvp.lib.v1', SYNC_KEY = 'cvp.sync.v1', UI_KEY = 'cvp.ui.v1';
+/* ---------------- library ---------------- */
+const LIB_KEY = 'cvp.lib.v1', SYNC_KEY = 'cvp.sync.v1', UI_KEY = 'cvp.ui.v2', AI_KEY = 'cvp.ai.v1';
 const GIST_FILE = 'cv-papers-library.json';
 function defaultLib() {
-  const t = 1;
   const flags = {};
   [['important', 'Important', 'red'], ['to-read', 'To read', 'orange'], ['reading', 'Reading', 'yellow'],
    ['read', 'Read', 'green'], ['implement', 'Implement', 'blue'], ['revisit', 'Revisit', 'purple']]
-    .forEach(([id, name, color], i) => { flags[id] = { id, name, color, order: i, updated: t }; });
-  return { version: 1, papers: {}, cats: {}, flags };
+    .forEach(([id, name, color], i) => { flags[id] = { id, name, color, order: i, updated: 1 }; });
+  return { version: 2, papers: {}, cats: {}, flags, ann: {}, reads: {}, last: null };
 }
-let LIB = store.get(LIB_KEY, null) || defaultLib();
+function normLib(l) { const d = defaultLib(); l = l || d; for (const k of ['papers', 'cats', 'flags', 'ann', 'reads']) l[k] = l[k] || (k === 'flags' ? d.flags : {}); if (!('last' in l)) l.last = null; l.version = 2; return l; }
+let LIB = normLib(store.get(LIB_KEY, null));
 const live = obj => Object.values(obj).filter(x => !x.deleted);
 const liveCats = () => live(LIB.cats).sort((a, b) => a.name.localeCompare(b.name));
 const liveFlags = () => live(LIB.flags).sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name));
 const saved = id => { const p = LIB.papers[id]; return p && !p.deleted ? p : null; };
+const annsOf = id => live(LIB.ann).filter(a => a.paper === id);
+const listeners = new Set();
 function persist() {
   if (!store.set(LIB_KEY, LIB)) toast('Could not save in this browser — export your library to keep it.');
   scheduleSync();
 }
-function libChanged() { persist(); renderNav(); if (S.view === 'library') renderLibrary(); else refreshRows(); }
+function libChanged(what) { persist(); for (const f of listeners) f(what); }
 
 function snapshotOf(id) {
   const i = ID2I.get(id);
-  if (i !== undefined) { const r = ROWS[i]; return { title: r[1], auth: r[2], ymd: r[3], bits: r[4], venue: r[5], cat: r[6] }; }
+  if (i !== undefined) { const r = ROWS[i]; return { id, title: r[1], auth: r[2], ymd: r[3], bits: r[4], venue: r[5], cat: r[6] }; }
   const p = LIB.papers[id];
-  return p ? { title: p.title, auth: p.auth, ymd: p.ymd, bits: p.bits, venue: p.venue, cat: p.cat } : null;
+  if (p) return { id, title: p.title, auth: p.auth, ymd: p.ymd, bits: p.bits, venue: p.venue, cat: p.cat };
+  const r = LIB.reads[id];
+  return r && r.title ? { id, title: r.title, auth: r.auth || '', ymd: r.ymd || 0, bits: r.bits || 0, venue: r.venue || '', cat: '' } : null;
 }
 function ensureSaved(id) {
   let p = saved(id);
@@ -97,98 +128,110 @@ function ensureSaved(id) {
 }
 function toggleSave(id) {
   if (saved(id)) {
-    const p = LIB.papers[id];
-    const before = { ...p };
-    p.deleted = true; p.updated = now();
-    libChanged();
-    toast('Removed from library', 'Undo', () => { LIB.papers[id] = { ...before, updated: now() }; libChanged(); if (sheetPaper === id) renderPaper(id); });
-  } else {
-    ensureSaved(id); libChanged(); toast('Saved to library');
-  }
+    const p = LIB.papers[id], before = { ...p };
+    p.deleted = true; p.updated = now(); libChanged('papers');
+    toast('Removed from library', 'Undo', () => { LIB.papers[id] = { ...before, updated: now() }; libChanged('papers'); });
+  } else { ensureSaved(id); libChanged('papers'); toast('Saved to library'); }
 }
-function setPaper(id, patch) { const p = ensureSaved(id); Object.assign(p, patch, { updated: now() }); libChanged(); }
+function setPaper(id, patch) { const p = ensureSaved(id); Object.assign(p, patch, { updated: now() }); libChanged('papers'); }
+
+/* reading state: grey = never opened, blue = reading (with %), green = read */
+function readState(id) {
+  const r = LIB.reads[id];
+  if (!r || !r.opened) return { cls: 'new', label: 'Not opened', frac: 0 };
+  if (r.done) return { cls: 'read', label: 'Read', frac: 1 };
+  return { cls: 'reading', label: `${Math.round((r.frac || 0) * 100)}% read`, frac: r.frac || 0 };
+}
+function touchRead(id, patch) {
+  const s = snapshotOf(id) || {};
+  const r = LIB.reads[id] || { id, opened: now(), frac: 0, done: false };
+  Object.assign(r, { title: s.title || r.title, auth: s.auth || r.auth, ymd: s.ymd || r.ymd, bits: s.bits ?? r.bits, venue: s.venue ?? r.venue }, patch, { updated: now() });
+  LIB.reads[id] = r;
+  return r;
+}
 
 function mergeLibs(a, b) {
-  const out = { version: 1, papers: {}, cats: {}, flags: {} };
-  for (const k of ['papers', 'cats', 'flags']) {
-    const A = a[k] || {}, B = b[k] || {};
+  a = normLib(a); b = normLib(b);
+  const out = { version: 2 };
+  for (const k of ['papers', 'cats', 'flags', 'ann', 'reads']) {
+    out[k] = {};
+    const A = a[k], B = b[k];
     for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) {
       const x = A[id], y = B[id];
       out[k][id] = !x ? y : !y ? x : ((y.updated || 0) > (x.updated || 0) ? y : x);
     }
   }
+  out.last = !a.last ? b.last : !b.last ? a.last : ((b.last.t || 0) > (a.last.t || 0) ? b.last : a.last);
   return out;
 }
 
+/* ---------------- gist sync ---------------- */
 let SYNC = store.get(SYNC_KEY, { token: '', gistId: '', last: 0, status: '' });
 let syncing = false, syncAgain = false;
-const scheduleSync = debounce(() => syncNow(), 1500);
+const scheduleSync = debounce(() => syncNow(), 2000);
 async function gh(path, opts = {}) {
-  const r = await fetch('https://api.github.com' + path, {
-    ...opts, headers: { Authorization: `Bearer ${SYNC.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-  });
-  if (!r.ok) throw new Error(r.status === 401 ? 'GitHub rejected the token' : r.status === 404 ? 'Gist not found (check the token has gist access)' : `GitHub error ${r.status}`);
+  const r = await fetch('https://api.github.com' + path, { ...opts, headers: { Authorization: `Bearer ${SYNC.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' } });
+  if (!r.ok) throw new Error(r.status === 401 ? 'GitHub rejected the token' : r.status === 404 ? 'Gist not found (does the token have gist access?)' : `GitHub error ${r.status}`);
   return r.json();
 }
 async function syncNow(manual) {
   if (!SYNC.token) return;
   if (syncing) { syncAgain = true; return; }
-  syncing = true; setSyncStatus('Syncing…');
+  syncing = true; setStatus();
   try {
-    if (!SYNC.gistId) {
-      const list = await gh('/gists?per_page=100');
-      const g = list.find(g => g.files && g.files[GIST_FILE]);
-      if (g) SYNC.gistId = g.id;
-    }
+    if (!SYNC.gistId) { const g = (await gh('/gists?per_page=100')).find(g => g.files && g.files[GIST_FILE]); if (g) SYNC.gistId = g.id; }
     let remote = null;
     if (SYNC.gistId) {
-      const g = await gh('/gists/' + SYNC.gistId);
-      const f = g.files[GIST_FILE];
-      if (f) {
-        const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
-        try { remote = JSON.parse(text); } catch { remote = null; }
-      }
+      const f = (await gh('/gists/' + SYNC.gistId)).files[GIST_FILE];
+      if (f) { try { remote = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content); } catch { remote = null; } }
     }
     const merged = remote ? mergeLibs(LIB, remote) : LIB;
     const changedLocal = JSON.stringify(merged) !== JSON.stringify(LIB);
-    LIB = merged; store.set(LIB_KEY, LIB);
+    LIB = normLib(merged); store.set(LIB_KEY, LIB);
     const body = JSON.stringify({ description: 'CV Papers library', files: { [GIST_FILE]: { content: JSON.stringify(LIB) } } });
-    if (!SYNC.gistId) {
-      const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ public: false, ...JSON.parse(body) }) });
-      SYNC.gistId = g.id;
-    } else if (!remote || JSON.stringify(remote) !== JSON.stringify(LIB)) {
-      await gh('/gists/' + SYNC.gistId, { method: 'PATCH', body });
-    }
-    SYNC.last = now(); setSyncStatus('');
-    if (changedLocal) { renderNav(); if (S.view === 'library') renderLibrary(); else refreshRows(); }
+    if (!SYNC.gistId) SYNC.gistId = (await gh('/gists', { method: 'POST', body: JSON.stringify({ public: false, ...JSON.parse(body) }) })).id;
+    else if (!remote || JSON.stringify(normLib(remote)) !== JSON.stringify(LIB)) await gh('/gists/' + SYNC.gistId, { method: 'PATCH', body });
+    SYNC.last = now(); SYNC.status = '';
+    if (changedLocal) for (const f of listeners) f('sync');
     if (manual) toast('Library synced');
-  } catch (e) {
-    setSyncStatus(e.message || 'Sync failed');
-    if (manual) toast(e.message || 'Sync failed');
-  } finally {
-    store.set(SYNC_KEY, SYNC); syncing = false;
-    if (syncAgain) { syncAgain = false; scheduleSync(); }
-  }
+  } catch (e) { SYNC.status = e.message || 'Sync failed'; if (manual) toast(SYNC.status); }
+  finally { store.set(SYNC_KEY, SYNC); syncing = false; setStatus(); if (syncAgain) { syncAgain = false; scheduleSync(); } }
 }
-function setSyncStatus(s) { SYNC.status = s; const el = $('#sync-status'); if (el) el.textContent = syncLabel(); renderFoot(); }
 function syncLabel() {
-  if (!SYNC.token) return 'Off — library is kept in this browser only';
+  if (!SYNC.token) return 'Off — kept in this browser only';
+  if (syncing) return 'Syncing…';
   if (SYNC.status) return SYNC.status;
-  return SYNC.last ? 'Synced ' + new Date(SYNC.last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Not synced yet';
+  return SYNC.last ? 'Synced ' + ago(SYNC.last) : 'Not synced yet';
+}
+
+/* ---------------- Claude (papers-ai service) ---------------- */
+let AI = Object.assign({ url: 'https://papers.34-60-66-205.sslip.io', token: '', model: 'default', ok: null }, store.get(AI_KEY, {}));
+const saveAI = () => store.set(AI_KEY, { url: AI.url, token: AI.token, model: AI.model });
+async function aiFetch(path, opts = {}) {
+  const r = await fetch(AI.url.replace(/\/$/, '') + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(AI.token ? { Authorization: 'Bearer ' + AI.token } : {}) } });
+  if (r.status === 401) { AI.ok = false; setStatus(); throw new Error('Sign in to Claude in Settings'); }
+  if (!r.ok) { let m = `Claude service error ${r.status}`; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.json();
+}
+async function aiCheck() {
+  if (!AI.token) { AI.ok = null; setStatus(); return; }
+  try { await aiFetch('/api/me'); AI.ok = true; } catch { AI.ok = AI.ok === false ? false : 'down'; }
+  setStatus();
 }
 
 /* ---------------- paper index ---------------- */
 let META = null;
-const ROWS = [];            // [id, title, authors, yyyymmdd, topicBits, venue, primaryCat]
-const HAY = [];             // lower-case search text, built lazily
+const ROWS = [];        // [id, title, authors, yyyymmdd, topicBits, venue, primaryCat]
+const HAY = [];
 const ID2I = new Map();
 let loadedYears = 0, loadError = '';
 const absCache = new Map();
 async function loadIndex() {
-  try {
-    META = await (await fetch('data/meta.json', { cache: 'no-cache' })).json();
-  } catch { loadError = 'Could not load the paper index.'; renderBrowse(); return; }
-  renderNav(); renderBrowse();
+  try { META = await (await fetch('data/meta.json', { cache: 'no-cache' })).json(); }
+  catch { loadError = 'Could not load the paper index.'; setStatus(); route(); return; }
+  if (VIEW.name !== 'read') setHeader();
+  setStatus();
+  for (const f of listeners) f('meta');
   const years = Object.keys(META.years).sort().reverse();
   for (const y of years) {
     try {
@@ -197,533 +240,488 @@ async function loadIndex() {
       for (let k = 0; k < rows.length; k++) { ROWS.push(rows[k]); ID2I.set(rows[k][0], base + k); }
     } catch { loadError = `Could not load ${y}.`; }
     loadedYears++;
-    applyFilter(true);
-    if (pendingPaper && ID2I.has(pendingPaper)) { const id = pendingPaper; pendingPaper = null; if (sheetPaper === id) renderPaper(id); }
+    setStatus();
+    for (const f of listeners) f('rows');
   }
-  renderProgress();
 }
-function hay(i) {
-  let h = HAY[i];
-  if (h === undefined) { const r = ROWS[i]; h = HAY[i] = (r[1] + ' \u0001 ' + r[2] + ' \u0001 ' + r[0] + ' ' + r[5]).toLowerCase(); }
-  return h;
-}
+const indexDone = () => META && loadedYears >= Object.keys(META.years).length;
+function hay(i) { let h = HAY[i]; if (h === undefined) { const r = ROWS[i]; h = HAY[i] = (r[1] + ' \u0001 ' + r[2] + ' \u0001 ' + r[0] + ' ' + r[5]).toLowerCase(); } return h; }
 async function loadAbs(id) {
   const m = monthOf(id);
   if (!m) return null;
   if (!absCache.has(m)) absCache.set(m, fetch(`data/abs/${m}.json?v=${encodeURIComponent(META ? META.built : '')}`).then(r => r.ok ? r.json() : {}).catch(() => ({})));
   return (await absCache.get(m))[id] || null;
 }
-
-/* ---------------- UI state ---------------- */
-const S = Object.assign({
-  view: 'browse', q: '', topics: [], topicMode: 'any', sort: 'new', yFrom: 0, yTo: 0, venue: '', venueOnly: false,
-  lib: { kind: 'all', id: '' }, libQ: '', libSort: 'added',
-}, store.get(UI_KEY, {}));
-const saveUI = debounce(() => store.set(UI_KEY, { view: S.view, q: S.q, topics: S.topics, topicMode: S.topicMode, sort: S.sort, yFrom: S.yFrom, yTo: S.yTo, venue: S.venue, venueOnly: S.venueOnly, lib: S.lib, libQ: S.libQ, libSort: S.libSort }), 300);
-let RESULT = new Int32Array(0);
-let pendingPaper = null, sheetPaper = null;
-
-function tokens(q) {
+function topicNames(bits, max = 99) {
+  if (!META || !bits) return [];
   const out = [];
-  q.toLowerCase().replace(/"([^"]+)"|(\S+)/g, (_, a, b) => { out.push(a || b); });
+  for (let i = 0; i < META.topics.length && out.length < max; i++) if (bits >> i & 1) out.push(META.topics[i].name);
   return out;
 }
-function topicMask() { let m = 0; for (const t of S.topics) { const i = META ? META.topics.findIndex(x => x.name === t) : -1; if (i >= 0) m |= (1 << i); } return m >>> 0; }
-function applyFilter(keepScroll) {
-  if (!META) return;
-  const toks = tokens(S.q);
-  const mask = topicMask();
-  const all = S.topicMode === 'all';
-  const yf = S.yFrom ? S.yFrom * 10000 : 0, yt = S.yTo ? S.yTo * 10000 + 9999 : 99999999;
-  const venue = S.venue.toLowerCase();
-  const res = [];
-  const scores = S.sort === 'match' && toks.length ? [] : null;
-  for (let i = 0; i < ROWS.length; i++) {
-    const r = ROWS[i];
-    if (r[3] < yf || r[3] > yt) continue;
-    if (mask) { const b = r[4] & mask; if (all ? b !== mask : !b) continue; }
-    if (S.venueOnly && !r[5]) continue;
-    if (venue && !r[5].toLowerCase().startsWith(venue)) continue;
-    if (toks.length) {
-      const h = hay(i); let ok = true;
-      for (const t of toks) if (h.indexOf(t) < 0) { ok = false; break; }
-      if (!ok) continue;
-      if (scores) { const t1 = r[1].toLowerCase(); let s = 0; for (const t of toks) if (t1.indexOf(t) >= 0) s += 2 + (new RegExp('\\b' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(t1) ? 1 : 0); scores[i] = s; }
-    }
-    res.push(i);
-  }
-  if (S.sort === 'old') res.reverse();
-  else if (scores) res.sort((a, b) => (scores[b] - scores[a]) || (ROWS[b][3] - ROWS[a][3]));
-  RESULT = Int32Array.from(res);
-  if (S.view === 'browse') { renderToolbar(); browseList.setCount(RESULT.length, keepScroll); }
+
+/* ---------------- UI state ---------------- */
+const S = Object.assign({ q: '', topics: [], topicMode: 'any', sort: 'new', yFrom: 0, yTo: 0, venue: '', venueOnly: false, unseen: false, libQ: '', libSort: 'added', nbQ: '' }, store.get(UI_KEY, {}));
+const saveUI = debounce(() => store.set(UI_KEY, { q: S.q, topics: S.topics, topicMode: S.topicMode, sort: S.sort, yFrom: S.yFrom, yTo: S.yTo, venue: S.venue, venueOnly: S.venueOnly, unseen: S.unseen, libQ: S.libQ, libSort: S.libSort }), 300);
+let VIEW = { name: 'home' };
+
+/* ---------------- header, status, tabs ---------------- */
+const TABS = [['home', 'home', 'Home'], ['browse', 'search', 'Browse'], ['library', 'books', 'Library'], ['notebook', 'note', 'Notebook'], ['settings', 'gear', 'Settings']];
+function renderTabs() {
+  const cur = VIEW.name === 'read' ? '' : VIEW.name;
+  const html = (cls) => TABS.map(([v, i, l]) => `<button data-go="#/${v}" class="${cur === v ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('');
+  $('#tabs').innerHTML = html(); $('#tabbar').innerHTML = html();
 }
-const applyFilterSoon = debounce(() => { applyFilter(false); saveUI(); }, 140);
+function setHeader(title, sub) {
+  $('#htitle').firstChild.textContent = title || 'CV Papers';
+  $('#hsub').textContent = sub || (META ? `${nf.format(META.total)} computer vision, VLM and VLA papers on arXiv · updated ${new Date(META.built).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Loading the index…');
+}
+function setStatus() {
+  let cls = 'ok', txt;
+  if (loadError) { cls = 'bad'; txt = loadError; }
+  else if (!META || !indexDone()) { cls = 'run'; txt = META ? `Loading index ${Math.round(ROWS.length / META.total * 100)}%` : 'Loading index…'; }
+  else if (syncing) { cls = 'run'; txt = 'Syncing library'; }
+  else if (SYNC.token && SYNC.status) { cls = 'bad'; txt = 'Sync: ' + SYNC.status; }
+  else if (AI.ok === false) { cls = 'warn'; txt = 'Claude: sign in again'; }
+  else if (AI.ok === 'down') { cls = 'warn'; txt = 'Claude service unreachable'; }
+  else { txt = (SYNC.token ? 'Synced' : 'Library in this browser') + (AI.ok === true ? ' · Claude ready' : ''); }
+  $('#status').innerHTML = `<span class="dot ${cls}"></span><span>${esc(txt)}</span>`;
+  $('#foot-sync').textContent = SYNC.token ? ' and in your private gist' : '';
+}
+
+/* ---------------- router ---------------- */
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [name, a, b, c] = h.split('/').map(decodeURIComponent);
+  const prev = VIEW.name;
+  if (name === 'read' && a) { VIEW = { name: 'read', id: a, ann: b === 'ann' ? c : '' }; }
+  else if (name === 'library') VIEW = { name: 'library', kind: a || 'all', id: b || '' };
+  else if (['browse', 'notebook', 'settings'].includes(name)) VIEW = { name };
+  else VIEW = { name: 'home' };
+  if (prev === 'read' && VIEW.name !== 'read') window.Reader && Reader.close();
+  if (VIEW.name !== 'read') window.BACK = location.hash || '#/home';
+  renderTabs();
+  const main = $('#main');
+  if (VIEW.name !== 'read') setHeader();
+  if (VIEW.name === 'read') { window.Reader.open(VIEW.id, { ann: VIEW.ann, keepView: prev === 'read' }); }
+  else ({ home: renderHome, browse: renderBrowse, library: renderLibrary, notebook: renderNotebook, settings: renderSettings })[VIEW.name]();
+  if (prev !== VIEW.name || VIEW.name === 'library') { main.classList.remove('view-in'); void main.offsetWidth; main.classList.add('view-in'); if (VIEW.name !== 'read') scrollTo(0, 0); }
+  bindTilt();
+}
+const go = h => { if (location.hash === h) route(); else location.hash = h; };
+addEventListener('hashchange', route);
+
+/* ---------------- shared bits ---------------- */
+function ring(frac, label) {
+  const off = (314 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(1);
+  return `<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="gr" x1="0" x2="1"><stop offset="0" stop-color="#0A84FF"/><stop offset="1" stop-color="#64D2FF"/></linearGradient></defs>
+    <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10"/>
+    <circle class="p" cx="60" cy="60" r="50" fill="none" stroke="url(#gr)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="${off}" transform="rotate(-90 60 60)"/>
+    <text x="60" y="66" text-anchor="middle" fill="#fff" font-size="20" font-weight="600">${esc(label)}</text></svg>`;
+}
+function hbars(rows, max, onclick) {
+  if (!rows.length) return '<div class="nodata">No data yet</div>';
+  return `<div class="hb">${rows.map(r => `<${onclick ? `button data-go="${esc(r.go || '')}"` : 'div'} class="hrow"><span title="${esc(r.label)}">${esc(r.label)}</span><div class="bar"><i style="width:${max ? Math.max(3, r.value / max * 100) : 0}%;${r.color ? `background:${r.color}` : ''}"></i></div><span>${nf.format(r.value)}</span></${onclick ? 'button' : 'div'}>`).join('')}</div>`;
+}
+function stHtml(id) { const s = readState(id); return `<span class="st ${s.cls}">${esc(s.label)}</span>`; }
+function chk(id) {
+  const s = readState(id);
+  return s.cls === 'read' ? '<span class="chk y">✓</span>' : s.cls === 'reading' ? `<span class="chk r" style="--p:${Math.round(s.frac * 100)}%"></span>` : '<span class="chk n">·</span>';
+}
 
 /* ---------------- virtual list ---------------- */
 class VList {
-  constructor(renderRow) { this.renderRow = renderRow; this.n = 0; this.el = null; this.raf = 0; this.drawn = new Map();
-    addEventListener('scroll', () => this.schedule(), { passive: true }); addEventListener('resize', () => { this.rowH = 0; this.setCount(this.n, true); }); }
+  constructor(renderRow, getId) {
+    this.renderRow = renderRow; this.getId = getId; this.n = 0; this.el = null; this.raf = 0; this.drawn = new Map();
+    addEventListener('scroll', () => this.schedule(), { passive: true });
+    addEventListener('resize', () => { this.rowH = 0; this.setCount(this.n, true); });
+  }
   mount(el) { this.el = el; this.drawn.clear(); el.innerHTML = ''; this.rowH = 0; this.setCount(this.n, true); }
-  h() { if (!this.rowH) this.rowH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row-h')) || 100; return this.rowH; }
+  h() { if (!this.rowH) this.rowH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row-h')) || 92; return this.rowH; }
   setCount(n, keepScroll) {
     this.n = n;
     if (!this.el || !this.el.isConnected) return;
     this.el.style.height = (n * this.h()) + 'px';
-    this.el.hidden = n === 0;
-    if (!keepScroll) { const top = this.el.getBoundingClientRect().top + scrollY - this.headerH(); if (scrollY > top) scrollTo(0, Math.max(0, top)); }
+    if (!keepScroll) { const top = this.el.getBoundingClientRect().top + scrollY - 20; if (scrollY > top) scrollTo(0, Math.max(0, top)); }
     this.redraw(true);
   }
-  headerH() { return isWide() ? 0 : ($('#navbar').offsetHeight || 0); }
   schedule() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.redraw(false); }); }
   redraw(force) {
     if (!this.el || !this.el.isConnected) return;
     const h = this.h(), top = this.el.getBoundingClientRect().top;
-    const from = Math.max(0, Math.floor((-top) / h) - 6), to = Math.min(this.n, Math.ceil((innerHeight - top) / h) + 6);
+    const from = Math.max(0, Math.floor(-top / h) - 6), to = Math.min(this.n, Math.ceil((innerHeight - top) / h) + 6);
     if (force) { this.el.innerHTML = ''; this.drawn.clear(); }
     for (const [k, node] of this.drawn) if (k < from || k >= to) { node.remove(); this.drawn.delete(k); }
     const frag = document.createDocumentFragment();
     for (let k = from; k < to; k++) {
       if (this.drawn.has(k)) continue;
       const d = document.createElement('div');
-      d.className = 'prow'; d.style.top = (k * h) + 'px'; d.dataset.k = k;
-      if (k === 0) d.dataset.first = '';
+      const id = this.getId(k);
+      d.className = 'prow' + (readState(id).cls !== 'new' ? ' seen' : ''); d.style.top = (k * h) + 'px'; d.dataset.id = id;
       d.innerHTML = this.renderRow(k);
       frag.appendChild(d); this.drawn.set(k, d);
     }
     this.el.appendChild(frag);
   }
 }
-
 function highlight(text, toks) {
-  let s = esc(text);
-  if (!toks.length) return s;
-  const re = new RegExp('(' + toks.filter(t => t.length > 1).map(t => esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
-  return toks.some(t => t.length > 1) ? s.replace(re, '<mark>$1</mark>') : s;
-}
-function topicPills(bits, max) {
-  if (!META || !bits) return '';
-  const out = [];
-  for (let i = 0; i < META.topics.length && out.length < max; i++) if (bits >> i & 1) out.push(`<span class="pill">${esc(META.topics[i].name)}</span>`);
-  return out.join('');
+  const s = esc(text);
+  const t = toks.filter(x => x.length > 1);
+  if (!t.length) return s;
+  return s.replace(new RegExp('(' + t.map(x => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi'), '<mark class="q">$1</mark>');
 }
 function libMarks(p) {
   if (!p) return '';
-  const cs = (p.cats || []).map(id => LIB.cats[id]).filter(c => c && !c.deleted);
   const fs = (p.flags || []).map(id => LIB.flags[id]).filter(f => f && !f.deleted);
-  return (fs.length ? `<span class="flagdots">${fs.map(f => `<i style="background:${cvar(f.color)}" title="${esc(f.name)}"></i>`).join('')}</span>` : '') +
-    cs.slice(0, 2).map(c => `<span class="pill cat" style="--c:${cvar(c.color)}">${esc(c.name)}</span>`).join('');
+  const cs = (p.cats || []).map(id => LIB.cats[id]).filter(c => c && !c.deleted);
+  return fs.map(f => `<span class="tag"><span class="sw" style="background:${ccol(f.color)}"></span>${esc(f.name)}</span>`).join('') +
+    cs.slice(0, 2).map(c => `<span class="tag"><span class="sw" style="background:${ccol(c.color)}"></span>${esc(c.name)}</span>`).join('');
 }
-function paperRow(id, r, toks, opts = {}) {
-  const p = saved(id);
+function paperRow(r, toks, opts = {}) {
+  const p = saved(r.id), st = readState(r.id);
+  const na = opts.counts ? annsOf(r.id).length : 0;
   const sub = opts.note && p && p.note ? `<div class="note">${esc(p.note.split('\n')[0])}</div>` : `<div class="s">${highlight(r.auth, toks)}</div>`;
-  return `<div class="body"><div class="t">${highlight(r.title, toks)}</div>${sub}
-    <div class="m">${p ? libMarks(p) : ''}<span>${fmtDate(r.ymd)}</span>${r.venue ? `<span class="pill venue">${esc(r.venue)}</span>` : ''}${topicPills(r.bits, p ? 1 : 3)}</div></div>
-    <button class="save${p ? ' on' : ''}" data-save="${esc(id)}" aria-label="${p ? 'Remove from library' : 'Save to library'}">${ic(p ? 'bookmarkf' : 'bookmark')}</button>`;
+  return `<div class="sdot"><i class="${st.cls}" title="${esc(st.label)}"></i></div>
+    <div class="body"><div class="t">${highlight(r.title, toks)}</div>${sub}
+      <div class="m">${st.cls !== 'new' ? `<span class="st ${st.cls}">${esc(st.label)}</span>` : ''}${libMarks(p)}<span>${fmtDate(r.ymd)}</span>${r.venue ? `<span class="tag acc">${esc(r.venue)}</span>` : ''}${topicNames(r.bits, p ? 1 : 2).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${na ? `<span class="tag">${na} highlight${na === 1 ? '' : 's'}</span>` : ''}</div></div>
+    <button class="save${p ? ' on' : ''}" data-save="${esc(r.id)}" aria-label="${p ? 'Remove from library' : 'Save to library'}" title="${p ? 'Saved' : 'Save'}">${ic(p ? 'bookmarkf' : 'bookmark')}</button>`;
 }
-const rowObj = r => ({ title: r[1], auth: r[2], ymd: r[3], bits: r[4], venue: r[5], cat: r[6] });
-const browseList = new VList(k => { const i = RESULT[k], r = ROWS[i]; return paperRow(r[0], rowObj(r), tokens(S.q)); });
-let LIBITEMS = [];
-const libList = new VList(k => { const p = LIBITEMS[k]; return paperRow(p.id, p, tokens(S.libQ), { note: true }); });
-function refreshRows() { browseList.redraw(true); libList.redraw(true); }
+const rowObj = r => ({ id: r[0], title: r[1], auth: r[2], ymd: r[3], bits: r[4], venue: r[5], cat: r[6] });
 
-/* ---------------- navigation ---------------- */
-function setView(v) {
-  if (S.view === v) { scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' }); return; }
-  S.view = v; saveUI(); render(true);
+/* ---------------- Home ---------------- */
+function homeData() {
+  const papers = live(LIB.papers), anns = live(LIB.ann), reads = Object.values(LIB.reads).filter(r => r.opened);
+  const readN = papers.filter(p => readState(p.id).cls === 'read').length;
+  const queue = papers.filter(p => (p.flags || []).includes('to-read'));
+  const notes = anns.filter(a => (a.note || '').trim()).length + papers.filter(p => (p.note || '').trim()).length;
+  const answers = anns.reduce((n, a) => n + (a.thread || []).filter(m => m.role === 'ai' && m.status === 'done').length, 0);
+  return { papers, anns, reads, readN, queue, notes, answers };
 }
-function renderNav() {
-  const cats = liveCats(), flags = liveFlags();
+function renderHome() {
+  const d = homeData();
+  const frac = d.papers.length ? d.readN / d.papers.length : 0;
+  const weekAgo = now() - 7 * 86400e3;
+  const openedWeek = d.reads.filter(r => r.updated > weekAgo).length;
+  const hlWeek = d.anns.filter(a => a.created > weekAgo).length;
+  // topics of the library
+  const tc = new Map();
+  for (const p of d.papers) for (const t of topicNames(p.bits)) tc.set(t, (tc.get(t) || 0) + 1);
+  const topics = [...tc].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
+  const flags = liveFlags().map(f => ({ label: f.name, value: d.papers.filter(p => (p.flags || []).includes(f.id)).length, color: ccol(f.color), go: `#/library/flag/${f.id}` })).filter(x => x.value);
+  const cats = liveCats().map(c => ({ label: c.name, value: d.papers.filter(p => (p.cats || []).includes(c.id)).length, color: ccol(c.color), go: `#/library/cat/${c.id}` }));
+  const hlc = HL.map(h => ({ label: h.name, value: d.anns.filter(a => a.color === h.id).length, color: h.c }));
+  const recentNotes = d.anns.filter(a => (a.note || '').trim() || (a.thread || []).length).sort((a, b) => b.updated - a.updated).slice(0, 4);
+  const cont = d.reads.filter(r => !r.done).sort((a, b) => b.updated - a.updated).slice(0, 6);
+  const queue = d.queue.sort((a, b) => (readState(a.id).cls === 'read') - (readState(b.id).cls === 'read') || b.added - a.added).slice(0, 8);
+  $('#main').innerHTML = `
+  <div class="layout"><div class="main">
+    <div class="grid g4">
+      <div class="glass card hero tilt">${ring(frac, Math.round(frac * 100) + '%')}
+        <div><div class="k">Library read</div><div class="v">${nf.format(d.readN)}<small>/ ${nf.format(d.papers.length)}</small></div>
+        <div class="muted" style="margin-top:6px">${d.papers.length ? 'saved papers you have finished' : 'Save papers from Browse to start'}</div></div></div>
+      <div class="glass card tilt"><div class="k">To read</div><div class="v">${nf.format(d.queue.filter(p => readState(p.id).cls !== 'read').length)}<small>/ ${nf.format(d.queue.length)}</small></div><div class="muted">flagged To read, not finished</div></div>
+      <div class="glass card tilt"><div class="k">Highlights</div><div class="v">${nf.format(d.anns.length)}</div><div class="muted">${nf.format(d.notes)} notes · ${nf.format(d.answers)} Claude answers</div></div>
+      <div class="glass card tilt"><div class="k">This week</div><div class="meters">
+        <b>Opened</b><div class="bar"><i style="width:${Math.min(100, openedWeek / 10 * 100)}%"></i></div><span class="meta">${openedWeek} paper${openedWeek === 1 ? '' : 's'} · goal 10</span>
+        <b>Highlighted</b><div class="bar"><i style="width:${Math.min(100, hlWeek / 30 * 100)}%"></i></div><span class="meta">${hlWeek} passage${hlWeek === 1 ? '' : 's'} · goal 30</span></div></div>
+    </div>
+    <div class="sect">Your reading</div>
+    <div class="grid g3">
+      <div class="glass card tilt"><div class="k">Topics you save</div><div class="v">${topics.length ? esc(topics[0].label) : '–'}</div><div class="muted">${topics.length ? 'your most saved topic' : 'no data yet'}</div><div style="margin-top:14px">${hbars(topics, topics[0]?.value || 0)}</div></div>
+      <div class="glass card tilt"><div class="k">Highlight colours</div><div class="v">${nf.format(d.anns.length)}</div><div class="muted">passages marked while reading</div><div style="margin-top:14px">${hbars(hlc.filter(x => x.value), Math.max(1, ...hlc.map(x => x.value)))}</div></div>
+      <div class="glass card tilt"><div class="k">Latest notes</div><div class="v">${nf.format(d.notes)}</div><div class="muted">notes and questions</div><div style="margin-top:10px">${recentNotes.length ? recentNotes.map(a => `<button class="srow" data-go="#/read/${esc(a.paper)}/ann/${esc(a.id)}"><span>${esc((a.note || a.quote || '').slice(0, 70))}</span><span class="n">${ago(a.updated)}</span></button>`).join('') : '<div class="nodata">No notes yet — select text in a paper to start</div>'}</div></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="glass card tilt"><h2>Library breakdown <button class="act" data-go="#/library">Open library</button></h2>
+        <div class="k" style="margin-bottom:10px">Flags</div>${hbars(flags, Math.max(1, ...flags.map(x => x.value)), true)}
+        <div class="k" style="margin:18px 0 10px">Categories</div>${cats.length ? hbars(cats, Math.max(1, ...cats.map(x => x.value)), true) : '<div class="nodata">No categories yet</div>'}</div>
+      <div class="glass card tilt"><h2>Continue reading</h2>${cont.length ? `<table><thead><tr><th>Paper</th><th>State</th><th style="width:26%">Progress</th></tr></thead><tbody>
+        ${cont.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title)}</td><td>${stHtml(r.id)}</td><td><div class="bar"><i style="width:${Math.round((r.frac || 0) * 100)}%"></i></div></td></tr>`).join('')}</tbody></table>` : '<div class="nodata">– Nothing in progress. Open any paper to start reading.</div>'}</div>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="glass card"><h2>Reading queue <button class="act" data-go="#/library/flag/to-read">All</button></h2>
+      ${queue.length ? queue.map(p => `<button class="srow" data-go="#/read/${esc(p.id)}"><span>${chk(p.id)}${esc(p.title)}</span><span class="n">${esc(readState(p.id).cls === 'new' ? 'not opened' : readState(p.id).label)}</span></button>`).join('') : '<div class="nodata">– Flag papers “To read” to build your queue</div>'}</div>
+    <div class="glass card fill"><h2>New papers <span class="muted" id="np-sub"></span></h2><div class="scroll" id="newpapers"><div class="loading"><div class="spinner"></div>Loading…</div></div></div>
+  </aside></div>`;
+  fillNewPapers();
+}
+function fillNewPapers() {
+  const el = $('#newpapers'); if (!el) return;
+  if (!ROWS.length) return;
+  // newest papers, preferring the topics the library is about
   const papers = live(LIB.papers);
-  const cnt = { all: papers.length, notes: papers.filter(p => p.note && p.note.trim()).length };
-  for (const c of cats) cnt['c:' + c.id] = 0;
-  for (const f of flags) cnt['f:' + f.id] = 0;
-  for (const p of papers) { for (const c of p.cats || []) if ('c:' + c in cnt) cnt['c:' + c]++; for (const f of p.flags || []) if ('f:' + f in cnt) cnt['f:' + f]++; }
-  const on = (kind, id = '') => S.view === 'library' && S.lib.kind === kind && (S.lib.id || '') === id ? ' on' : '';
-  const b = (attrs, icon, label, count, cls) => `<button ${attrs} class="${cls || ''}">${icon}<span class="lbl">${esc(label)}</span>${count !== undefined ? `<span class="count">${nf.format(count)}</span>` : ''}</button>`;
-  $('#side-nav').innerHTML =
-    b('data-view="browse"', ic('grid'), 'All papers', META ? META.total : undefined, S.view === 'browse' ? 'on' : '') +
-    `<div class="side-h">Library</div>` +
-    b('data-lib="all"', ic('bookmark'), 'Saved', cnt.all, on('all').trim()) +
-    b('data-lib="notes"', ic('note'), 'With notes', cnt.notes, on('notes').trim()) +
-    `<div class="side-h">Categories<button data-act="new-cat" aria-label="New category" title="New category">${ic('plus')}</button></div>` +
-    (cats.length ? cats.map(c => b(`data-lib="cat" data-id="${esc(c.id)}"`, `<span class="dot" style="background:${cvar(c.color)}"></span>`, c.name, cnt['c:' + c.id], on('cat', c.id).trim())).join('')
-      : `<div class="footnote" style="margin:2px 10px 6px">Create categories to file papers.</div>`) +
-    `<div class="side-h">Flags</div>` +
-    flags.map(f => b(`data-lib="flag" data-id="${esc(f.id)}"`, ic('flag').replace('class="i"', `class="i" style="color:${cvar(f.color)}"`), f.name, cnt['f:' + f.id], on('flag', f.id).trim())).join('') +
-    `<div class="side-h"></div>` + b('data-view="settings"', ic('gear'), 'Settings', undefined, S.view === 'settings' ? 'on' : '');
-  $('#tabbar').innerHTML = [['browse', 'grid', 'Papers'], ['library', 'books', 'Library'], ['settings', 'gear', 'Settings']]
-    .map(([v, i, l]) => `<button data-view="${v}" class="${S.view === v ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('');
-  renderFoot();
-}
-function renderFoot() {
-  const el = $('#side-foot'); if (!el) return;
-  el.textContent = (META ? `Index updated ${new Date(META.built).toLocaleDateString([], { dateStyle: 'medium' })}. ` : '') + (SYNC.token ? 'Sync: ' + syncLabel() : '');
+  let mask = 0;
+  const tc = new Map();
+  for (const p of papers) for (let i = 0; i < 32; i++) if (p.bits >> i & 1) tc.set(i, (tc.get(i) || 0) + 1);
+  [...tc].sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([i]) => { mask |= 1 << i; });
+  const out = [];
+  for (let i = 0; i < ROWS.length && out.length < 40; i++) if (!mask || (ROWS[i][4] & mask)) out.push(rowObj(ROWS[i]));
+  $('#np-sub').textContent = mask ? 'in your topics' : 'latest on arXiv';
+  el.innerHTML = `<table><thead><tr><th>Paper</th><th>Date</th><th>State</th></tr></thead><tbody>${out.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title)}</td><td class="faint" style="white-space:nowrap">${fmtDate(r.ymd).replace(/ \d{4}$/, '')}</td><td>${stHtml(r.id)}</td></tr>`).join('')}</tbody></table>`;
 }
 
-function render(viewChange) {
-  renderNav();
-  if (S.view === 'browse') renderBrowse();
-  else if (S.view === 'library') renderLibrary();
-  else renderSettings();
-  if (viewChange) { $('#main').classList.remove('view-in'); void $('#main').offsetWidth; $('#main').classList.add('view-in'); scrollTo(0, 0); }
+/* ---------------- Browse ---------------- */
+let RESULT = new Int32Array(0);
+const tokens = q => { const out = []; q.toLowerCase().replace(/"([^"]+)"|(\S+)/g, (_, a, b) => { out.push(a || b); }); return out; };
+function topicMask() { let m = 0; for (const t of S.topics) { const i = META ? META.topics.findIndex(x => x.name === t) : -1; if (i >= 0) m |= (1 << i); } return m >>> 0; }
+function applyFilter(keepScroll) {
+  if (!META) return;
+  const toks = tokens(S.q), mask = topicMask(), all = S.topicMode === 'all';
+  const yf = S.yFrom ? S.yFrom * 10000 : 0, yt = S.yTo ? S.yTo * 10000 + 9999 : 99999999, venue = S.venue.toLowerCase();
+  const res = [], scores = S.sort === 'match' && toks.length ? [] : null;
+  for (let i = 0; i < ROWS.length; i++) {
+    const r = ROWS[i];
+    if (r[3] < yf || r[3] > yt) continue;
+    if (mask) { const b = r[4] & mask; if (all ? b !== mask : !b) continue; }
+    if (S.venueOnly && !r[5]) continue;
+    if (venue && !r[5].toLowerCase().startsWith(venue)) continue;
+    if (S.unseen && LIB.reads[r[0]] && LIB.reads[r[0]].opened) continue;
+    if (toks.length) {
+      const h = hay(i); let ok = true;
+      for (const t of toks) if (h.indexOf(t) < 0) { ok = false; break; }
+      if (!ok) continue;
+      if (scores) { const t1 = r[1].toLowerCase(); let s = 0; for (const t of toks) if (t1.indexOf(t) >= 0) s += 2; scores[i] = s; }
+    }
+    res.push(i);
+  }
+  if (S.sort === 'old') res.reverse();
+  else if (scores) res.sort((a, b) => (scores[b] - scores[a]) || (ROWS[b][3] - ROWS[a][3]));
+  RESULT = Int32Array.from(res);
+  const c = $('#bcount'); if (c) c.textContent = `${nf.format(RESULT.length)} paper${RESULT.length === 1 ? '' : 's'}${indexDone() ? '' : ' so far'}`;
+  const e = $('#bempty'); if (e) e.innerHTML = RESULT.length || !ROWS.length ? '' : '<div class="empty"><b>No papers match</b>Try fewer words, another topic or a wider year range.</div>';
+  browseList.setCount(RESULT.length, keepScroll);
 }
-
-/* ---------------- browse view ---------------- */
-function filterCount() { return (S.yFrom ? 1 : 0) + (S.yTo ? 1 : 0) + (S.venue ? 1 : 0) + (S.venueOnly ? 1 : 0) + (S.topicMode === 'all' && S.topics.length > 1 ? 1 : 0); }
+const applyFilterSoon = debounce(() => { applyFilter(false); saveUI(); }, 140);
+const browseList = new VList(k => { const r = ROWS[RESULT[k]]; return paperRow(rowObj(r), tokens(S.q)); }, k => ROWS[RESULT[k]][0]);
 function renderBrowse() {
-  if (S.view !== 'browse') return;
-  const fc = filterCount();
-  $('#navbar-in').innerHTML = `
-    <div class="title-row"><h1 class="large-title">Papers</h1>
-      <button class="tbtn" data-act="filters" aria-label="Filters" title="Filters">${ic('filter')}${fc ? `<span class="badge">${fc}</span>` : ''}</button></div>
-    <div class="search">${ic('search')}<input id="q" type="search" placeholder="Title, author or arXiv id" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Search papers">
-      <button class="clear" data-act="clear-q" aria-label="Clear search" ${S.q ? '' : 'data-off'}>${ic('x')}</button></div>
-    <div class="chips" id="topic-chips">${topicChips()}</div>`;
-  $('#main').innerHTML = `<div id="progress"></div><div class="toolbar" id="toolbar"></div><div class="vlist" id="vlist"></div><div id="browse-empty"></div>`;
-  renderProgress();
+  const ys = META ? Object.keys(META.years).sort() : [];
+  const opt = (v, sel, l) => `<option value="${esc(v)}"${String(sel) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
+  const VEN = ['CVPR', 'ICCV', 'ECCV', 'NeurIPS', 'ICLR', 'ICML', 'AAAI', 'IJCAI', 'WACV', 'BMVC', 'ACCV', '3DV', 'TPAMI', 'IJCV', 'TIP', 'ACM MM', 'MICCAI', 'CoRL', 'RSS', 'ICRA', 'IROS', 'RA-L', 'SIGGRAPH', 'ACL', 'EMNLP', 'TMLR'];
+  const recent = Object.values(LIB.reads).filter(r => r.opened).sort((a, b) => b.updated - a.updated).slice(0, 40);
+  $('#main').innerHTML = `
+  <div class="layout"><div class="main">
+    <div class="toolbar"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Search titles, authors or an arXiv id" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Search papers">
+      <button class="clear" data-act="clear-q" aria-label="Clear" ${S.q ? '' : 'data-off'}>${ic('x')}</button></div>
+      <select class="sel" id="sort" aria-label="Sort">${opt('new', S.sort, 'Newest first')}${opt('old', S.sort, 'Oldest first')}${opt('match', S.sort, 'Best match')}</select></div>
+    <div class="chips" id="topic-chips" style="margin-bottom:14px">${META ? `<button class="chip${S.topics.length ? '' : ' on'}" data-topic="">All topics</button>` + META.topics.map(t => `<button class="chip${S.topics.includes(t.name) ? ' on' : ''}" data-topic="${esc(t.name)}">${esc(t.name)} <span class="n">${t.count >= 1000 ? Math.round(t.count / 1000) + 'k' : t.count}</span></button>`).join('') : ''}</div>
+    <div class="toolbar" style="margin-bottom:10px"><span class="muted" id="bcount"></span><span class="grow" style="flex:1"></span>
+      <span class="muted" style="display:flex;gap:12px;align-items:center"><span style="display:flex;gap:6px;align-items:center"><i class="dot"></i>not opened</span><span style="display:flex;gap:6px;align-items:center"><i class="dot run"></i>reading</span><span style="display:flex;gap:6px;align-items:center"><i class="dot ok"></i>read</span></span></div>
+    <div class="glass listcard"><div class="vlist" id="vlist"></div><div id="bempty"></div></div>
+  </div>
+  <aside class="side">
+    <div class="glass card"><h2>Filters <button class="act" data-act="reset-filters">Reset</button></h2>
+      <div class="k" style="margin-bottom:8px">Years</div>
+      <div style="display:flex;gap:8px;align-items:center"><select class="sel" id="f-from" style="flex:1">${opt(0, S.yFrom, 'Any')}${ys.map(y => opt(y, S.yFrom, y)).join('')}</select><span class="faint">to</span><select class="sel" id="f-to" style="flex:1">${opt(0, S.yTo, 'Any')}${ys.map(y => opt(y, S.yTo, y)).join('')}</select></div>
+      <div class="k" style="margin:16px 0 8px">Venue (from authors’ comments)</div>
+      <select class="sel" id="f-venue" style="width:100%">${opt('', S.venue, 'Any venue')}${VEN.map(v => opt(v, S.venue, v)).join('')}</select>
+      <div class="srow2" style="margin-top:8px"><div class="grow"><div class="ttl">Only with a known venue</div></div><input type="checkbox" class="switch" id="f-vonly" ${S.venueOnly ? 'checked' : ''}></div>
+      <div class="srow2"><div class="grow"><div class="ttl">Hide papers I have opened</div></div><input type="checkbox" class="switch" id="f-unseen" ${S.unseen ? 'checked' : ''}></div>
+      <div class="srow2"><div class="grow"><div class="ttl">Match all selected topics</div><div class="sub">Off: any of them</div></div><input type="checkbox" class="switch" id="f-all" ${S.topicMode === 'all' ? 'checked' : ''}></div>
+    </div>
+    <div class="glass card fill"><h2>Recently opened</h2><div class="scroll">${recent.length ? `<table><tbody>${recent.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title || r.id)}</td><td>${stHtml(r.id)}</td></tr>`).join('')}</tbody></table>` : '<div class="nodata">– Papers you open appear here</div>'}</div></div>
+  </aside></div>`;
   browseList.mount($('#vlist'));
-  if (META) applyFilter(true);
+  applyFilter(true);
   $('#q').addEventListener('input', e => { S.q = e.target.value; $('[data-act=clear-q]').toggleAttribute('data-off', !S.q); applyFilterSoon(); });
-}
-function topicChips() {
-  if (!META) return '';
-  return `<button class="chip${S.topics.length ? '' : ' on'}" data-topic="">All</button>` +
-    META.topics.map(t => `<button class="chip${S.topics.includes(t.name) ? ' on' : ''}" data-topic="${esc(t.name)}">${esc(t.name)} <span class="n">${t.count >= 1000 ? Math.round(t.count / 1000) + 'k' : t.count}</span></button>`).join('');
-}
-function renderProgress() {
-  const el = $('#progress'); if (!el) return;
-  if (loadError && !META) { el.innerHTML = `<div class="banner err">${ic('info')}<div class="grow">${esc(loadError)}</div><button class="btn-s" onclick="location.reload()">Retry</button></div>`; return; }
-  if (!META) { el.innerHTML = `<div class="banner"><div class="spinner"></div><div class="grow">Loading the paper index…</div></div>`; return; }
-  const total = Object.keys(META.years).length;
-  if (loadedYears < total) {
-    const loaded = ROWS.length;
-    const html = `<div class="banner"><div class="spinner"></div><div class="grow">Loading papers — ${nf.format(loaded)} of ${nf.format(META.total)}. Results fill in as years arrive.<div class="bar"><i style="transform:scaleX(${(loaded / META.total).toFixed(3)})"></i></div></div></div>`;
-    const bar = el.querySelector('.bar i');
-    if (bar) { bar.style.transform = `scaleX(${(loaded / META.total).toFixed(3)})`; el.querySelector('.grow').firstChild.textContent = `Loading papers — ${nf.format(loaded)} of ${nf.format(META.total)}. Results fill in as years arrive.`; }
-    else el.innerHTML = html;
-  } else el.innerHTML = loadError ? `<div class="banner err">${ic('info')}<div class="grow">${esc(loadError)}</div></div>` : '';
-}
-function renderToolbar() {
-  renderProgress();
-  const el = $('#toolbar'); if (!el) return;
-  const n = RESULT.length;
-  el.innerHTML = `<span class="grow">${nf.format(n)} paper${n === 1 ? '' : 's'}</span>
-    <select id="sort" aria-label="Sort">${[['new', 'Newest first'], ['old', 'Oldest first'], ['match', 'Best match']].map(([v, l]) => `<option value="${v}"${S.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   $('#sort').onchange = e => { S.sort = e.target.value; saveUI(); applyFilter(false); };
-  const empty = $('#browse-empty');
-  if (empty) empty.innerHTML = n || loadedYears === 0 ? '' : `<div class="empty">${ic('search')}<h3>No papers match</h3><p>Try fewer words, another topic, or widen the year range in Filters.</p></div>`;
+  const f = () => { S.yFrom = +$('#f-from').value; S.yTo = +$('#f-to').value; if (S.yFrom && S.yTo && S.yFrom > S.yTo) [S.yFrom, S.yTo] = [S.yTo, S.yFrom]; S.venue = $('#f-venue').value; S.venueOnly = $('#f-vonly').checked; S.unseen = $('#f-unseen').checked; S.topicMode = $('#f-all').checked ? 'all' : 'any'; saveUI(); applyFilter(false); };
+  for (const id of ['f-from', 'f-to', 'f-venue', 'f-vonly', 'f-unseen', 'f-all']) $('#' + id).onchange = f;
 }
 
-/* ---------------- library view ---------------- */
-function libTitle() {
-  const L = S.lib;
-  if (L.kind === 'notes') return 'With notes';
-  if (L.kind === 'cat') return LIB.cats[L.id] && !LIB.cats[L.id].deleted ? LIB.cats[L.id].name : 'Library';
-  if (L.kind === 'flag') return LIB.flags[L.id] && !LIB.flags[L.id].deleted ? LIB.flags[L.id].name : 'Library';
-  return 'Library';
-}
+/* ---------------- Library ---------------- */
+let LIBITEMS = [];
+const libList = new VList(k => paperRow(LIBITEMS[k], tokens(S.libQ), { note: true, counts: true }), k => LIBITEMS[k].id);
 function renderLibrary() {
-  if (S.view !== 'library') return;
-  const L = S.lib;
-  if ((L.kind === 'cat' && !(LIB.cats[L.id] && !LIB.cats[L.id].deleted)) || (L.kind === 'flag' && !(LIB.flags[L.id] && !LIB.flags[L.id].deleted))) S.lib = { kind: 'all', id: '' };
+  const kind = VIEW.kind, id = VIEW.id;
+  const cats = liveCats(), flags = liveFlags(), papers = live(LIB.papers);
+  const valid = kind === 'all' || kind === 'notes' || kind === 'unread' || (kind === 'cat' && cats.some(c => c.id === id)) || (kind === 'flag' && flags.some(f => f.id === id));
+  if (!valid) { go('#/library'); return; }
+  const count = fn => papers.filter(fn).length;
+  const inK = (p, k, i) => k === 'all' ? true : k === 'notes' ? ((p.note || '').trim() || annsOf(p.id).length) : k === 'unread' ? readState(p.id).cls !== 'read' : k === 'cat' ? (p.cats || []).includes(i) : (p.flags || []).includes(i);
+  const title = kind === 'cat' ? LIB.cats[id].name : kind === 'flag' ? LIB.flags[id].name : kind === 'notes' ? 'With notes' : kind === 'unread' ? 'Not finished' : 'Library';
+  setHeader(title, `${nf.format(papers.length)} saved papers · ${nf.format(live(LIB.ann).length)} highlights`);
   const toks = tokens(S.libQ);
-  let items = live(LIB.papers).filter(p =>
-    L.kind === 'all' ? true : L.kind === 'notes' ? (p.note || '').trim() : L.kind === 'cat' ? (p.cats || []).includes(L.id) : (p.flags || []).includes(L.id));
-  if (toks.length) items = items.filter(p => { const h = (p.title + ' ' + p.auth + ' ' + p.id + ' ' + (p.note || '') + ' ' + (p.venue || '')).toLowerCase(); return toks.every(t => h.includes(t)); });
-  const sorts = { added: (a, b) => b.added - a.added, updated: (a, b) => b.updated - a.updated, new: (a, b) => b.ymd - a.ymd, title: (a, b) => a.title.localeCompare(b.title) };
+  let items = papers.filter(p => inK(p, kind, id));
+  if (toks.length) items = items.filter(p => { const h = (p.title + ' ' + p.auth + ' ' + p.id + ' ' + (p.note || '') + ' ' + (p.venue || '') + ' ' + annsOf(p.id).map(a => a.quote + ' ' + (a.note || '')).join(' ')).toLowerCase(); return toks.every(t => h.includes(t)); });
+  const sorts = { added: (a, b) => b.added - a.added, updated: (a, b) => b.updated - a.updated, opened: (a, b) => ((LIB.reads[b.id] || {}).updated || 0) - ((LIB.reads[a.id] || {}).updated || 0), new: (a, b) => b.ymd - a.ymd, title: (a, b) => a.title.localeCompare(b.title) };
   items.sort(sorts[S.libSort] || sorts.added);
   LIBITEMS = items;
-  const isCat = S.lib.kind === 'cat';
-  const narrowChips = isWide() ? '' : `<div class="chips">
-      <button class="chip${S.lib.kind === 'all' ? ' on' : ''}" data-lib="all">All</button>
-      <button class="chip${S.lib.kind === 'notes' ? ' on' : ''}" data-lib="notes">${ic('note')} Notes</button>
-      ${liveCats().map(c => `<button class="chip${S.lib.kind === 'cat' && S.lib.id === c.id ? ' on' : ''}" data-lib="cat" data-id="${esc(c.id)}"><span class="dot" style="background:${cvar(c.color)}"></span>${esc(c.name)}</button>`).join('')}
-      ${liveFlags().map(f => `<button class="chip${S.lib.kind === 'flag' && S.lib.id === f.id ? ' on' : ''}" data-lib="flag" data-id="${esc(f.id)}">${ic('flag').replace('class="i"', `class="i" style="color:${S.lib.kind === 'flag' && S.lib.id === f.id ? 'inherit' : cvar(f.color)}"`)}${esc(f.name)}</button>`).join('')}
-      <button class="chip ghost" data-act="new-cat">${ic('plus')} Category</button></div>`;
-  const hasInput = $('#libq') && document.activeElement === $('#libq');
-  if (!hasInput) {
-    $('#navbar-in').innerHTML = `
-      <div class="title-row"><h1 class="large-title">${esc(libTitle())}</h1>
-        ${isCat ? `<button class="tbtn" data-act="edit-cat" data-id="${esc(S.lib.id)}" aria-label="Edit category" title="Edit category">${ic('tag')}</button>` : ''}
-        <button class="tbtn" data-act="export" aria-label="Export library" title="Export library">${ic('up')}</button></div>
-      <div class="search">${ic('search')}<input id="libq" type="search" placeholder="Search your library and notes" value="${esc(S.libQ)}" autocomplete="off" aria-label="Search library">
-        <button class="clear" data-act="clear-libq" aria-label="Clear search" ${S.libQ ? '' : 'data-off'}>${ic('x')}</button></div>${narrowChips}`;
-    $('#libq').addEventListener('input', debounce(e => { S.libQ = e.target.value; $('[data-act=clear-libq]').toggleAttribute('data-off', !S.libQ); saveUI(); renderLibrary(); }, 120));
-  }
-  const total = live(LIB.papers).length;
-  $('#main').innerHTML = `<div class="toolbar"><span class="grow">${nf.format(items.length)} paper${items.length === 1 ? '' : 's'}</span>
-      <select id="libsort" aria-label="Sort">${[['added', 'Recently saved'], ['updated', 'Recently edited'], ['new', 'Newest paper'], ['title', 'Title']].map(([v, l]) => `<option value="${v}"${S.libSort === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="vlist" id="vlist"></div>
-    ${items.length ? '' : total === 0
-      ? `<div class="empty">${ic('bookmark')}<h3>Your library is empty</h3><p>Tap the bookmark on any paper to save it. Then file it into categories, flag it and add notes.</p></div>`
-      : `<div class="empty">${ic('books')}<h3>Nothing here yet</h3><p>${toks.length ? 'No saved paper matches this search.' : 'Open a saved paper and add it to this ' + (S.lib.kind === 'flag' ? 'flag' : S.lib.kind === 'notes' ? 'list by writing a note' : 'category') + '.'}</p></div>`}`;
-  $('#libsort').onchange = e => { S.libSort = e.target.value; saveUI(); renderLibrary(); };
+  const nav = (k, i, label, n, sw) => `<button class="srow" data-go="#/library/${k}${i ? '/' + esc(i) : ''}" style="${kind === k && (id || '') === (i || '') ? 'color:#fff;font-weight:600' : ''}"><span>${sw ? `<span class="chk" style="background:${sw};width:10px;height:10px;margin-right:12px"></span>` : ''}${esc(label)}</span><span class="n">${nf.format(n)}</span></button>`;
+  const opt = (v, l) => `<option value="${v}"${S.libSort === v ? ' selected' : ''}>${l}</option>`;
+  $('#main').innerHTML = `
+  <div class="layout"><div class="main">
+    <div class="toolbar"><div class="search">${ic('search')}<input id="libq" type="search" placeholder="Search your library, highlights and notes" value="${esc(S.libQ)}" autocomplete="off" aria-label="Search library">
+      <button class="clear" data-act="clear-libq" aria-label="Clear" ${S.libQ ? '' : 'data-off'}>${ic('x')}</button></div>
+      <select class="sel" id="libsort" aria-label="Sort">${opt('added', 'Recently saved')}${opt('opened', 'Recently read')}${opt('updated', 'Recently edited')}${opt('new', 'Newest paper')}${opt('title', 'Title')}</select>
+      ${kind === 'cat' ? `<button class="btn glassy" data-act="edit-cat" data-id="${esc(id)}">${ic('tag')}Edit category</button>` : ''}</div>
+    ${isPhone() ? `<div class="chips" style="margin-bottom:14px"><button class="chip${kind === 'all' ? ' on' : ''}" data-go="#/library">All</button><button class="chip${kind === 'unread' ? ' on' : ''}" data-go="#/library/unread">Not finished</button><button class="chip${kind === 'notes' ? ' on' : ''}" data-go="#/library/notes">Notes</button>${cats.map(c => `<button class="chip${kind === 'cat' && id === c.id ? ' on' : ''}" data-go="#/library/cat/${esc(c.id)}"><span class="sw" style="background:${ccol(c.color)}"></span>${esc(c.name)}</button>`).join('')}${flags.map(f => `<button class="chip${kind === 'flag' && id === f.id ? ' on' : ''}" data-go="#/library/flag/${esc(f.id)}"><span class="sw" style="background:${ccol(f.color)}"></span>${esc(f.name)}</button>`).join('')}<button class="chip ghost" data-act="new-cat">${ic('plus')}Category</button></div>` : ''}
+    <div class="toolbar" style="margin-bottom:10px"><span class="muted">${nf.format(items.length)} paper${items.length === 1 ? '' : 's'}</span></div>
+    <div class="glass listcard"><div class="vlist" id="vlist"></div>
+      ${items.length ? '' : papers.length ? `<div class="empty"><b>Nothing here yet</b>${toks.length ? 'No saved paper matches this search.' : 'Open a paper and file it here from its Paper tab.'}</div>` : '<div class="empty"><b>Your library is empty</b>Tap the bookmark on any paper in Browse to save it, then file it into categories, flag it and take notes.</div>'}</div>
+  </div>
+  <aside class="side">
+    <div class="glass card"><h2>Library</h2>${nav('all', '', 'All saved', papers.length)}${nav('unread', '', 'Not finished', count(p => readState(p.id).cls !== 'read'))}${nav('notes', '', 'With notes or highlights', count(p => (p.note || '').trim() || annsOf(p.id).length))}</div>
+    <div class="glass card fill"><h2>Categories <button class="act" data-act="new-cat">New</button></h2><div class="scroll">
+      ${cats.length ? cats.map(c => nav('cat', c.id, c.name, count(p => (p.cats || []).includes(c.id)), ccol(c.color))).join('') : '<div class="nodata">– Create categories to file papers. Use “Parent / Child” for sub-categories.</div>'}
+      <div class="k" style="margin:18px 0 6px">Flags</div>${flags.map(f => nav('flag', f.id, f.name, count(p => (p.flags || []).includes(f.id)), ccol(f.color))).join('')}</div></div>
+  </aside></div>`;
   libList.mount($('#vlist'));
   libList.setCount(items.length, true);
+  $('#libq').addEventListener('input', debounce(e => { S.libQ = e.target.value; saveUI(); const pos = e.target.selectionStart; renderLibrary(); const q = $('#libq'); q.focus(); q.setSelectionRange(pos, pos); }, 200));
+  $('#libsort').onchange = e => { S.libSort = e.target.value; saveUI(); renderLibrary(); };
 }
 
-/* ---------------- settings view ---------------- */
-function renderSettings() {
-  $('#navbar-in').innerHTML = `<div class="title-row"><h1 class="large-title">Settings</h1></div>`;
-  const cats = liveCats(), flags = liveFlags();
-  const yearsTxt = META ? `${nf.format(META.total)} papers from ${Object.keys(META.years).sort()[0]} to ${Object.keys(META.years).sort().pop()}` : 'Loading…';
+/* ---------------- Notebook ---------------- */
+function renderNotebook() {
+  const anns = live(LIB.ann);
+  const byPaper = new Map();
+  for (const a of anns) { if (!byPaper.has(a.paper)) byPaper.set(a.paper, []); byPaper.get(a.paper).push(a); }
+  const papers = [...byPaper.keys()].map(id => ({ id, s: snapshotOf(id) || { title: id }, anns: byPaper.get(id), r: LIB.reads[id] || {} })).sort((a, b) => (b.r.updated || 0) - (a.r.updated || 0));
+  const noteN = anns.filter(a => (a.note || '').trim()).length;
+  const ansN = anns.reduce((n, a) => n + (a.thread || []).filter(m => m.role === 'ai' && m.status === 'done').length, 0);
+  const readN = Object.values(LIB.reads).filter(r => r.done).length;
+  const openedN = Object.values(LIB.reads).filter(r => r.opened).length;
+  setHeader('Notebook', 'Every highlight, note and Claude answer across your papers');
   $('#main').innerHTML = `
-    <div class="section-h">Sync across devices</div>
-    <div class="group">
-      <div class="row"><span class="sym">${ic('sync')}</span><div class="body"><div>GitHub Gist sync</div><div class="s" id="sync-status">${esc(syncLabel())}</div></div>
-        ${SYNC.token ? `<button class="act" data-act="sync-now">Sync now</button>` : ''}</div>
-      <button class="row" data-act="sync-setup"><div class="body act">${SYNC.token ? 'Change token or gist…' : 'Set up sync…'}</div></button>
-      ${SYNC.token ? `<button class="row" data-act="sync-off"><div class="body del">Turn off sync on this device</div></button>` : ''}
+  <div class="layout"><div class="main">
+    <div class="grid g4">
+      <div class="glass card hero tilt">${ring(openedN ? readN / openedN : 0, openedN ? Math.round(readN / openedN * 100) + '%' : '–')}<div><div class="k">Finished</div><div class="v">${nf.format(readN)}<small>/ ${nf.format(openedN)}</small></div><div class="muted" style="margin-top:6px">papers opened and read to the end</div></div></div>
+      <div class="glass card tilt"><div class="k">Highlights</div><div class="v">${nf.format(anns.length)}</div><div class="muted">in ${nf.format(papers.length)} papers</div></div>
+      <div class="glass card tilt"><div class="k">Notes</div><div class="v">${nf.format(noteN)}</div><div class="muted">on highlights</div></div>
+      <div class="glass card tilt"><div class="k">Claude</div><div class="v">${nf.format(ansN)}</div><div class="muted">answers saved on passages</div></div>
     </div>
-    <p class="footnote">Your library lives in this browser. With sync on it is also kept in a private (secret) gist on your GitHub account, so every device you set up sees the same library.</p>
-
-    <div class="section-h">Categories</div>
-    <div class="group">
-      ${cats.map(c => `<button class="row" data-act="edit-cat" data-id="${esc(c.id)}"><span class="dot" style="background:${cvar(c.color)}"></span><div class="body">${esc(c.name)}</div><span class="val">${countIn('cats', c.id)}</span>${ic('chev')}</button>`).join('')}
-      <button class="row" data-act="new-cat"><div class="body act">New category…</div></button>
-    </div>
-
-    <div class="section-h">Flags</div>
-    <div class="group">
-      ${flags.map(f => `<button class="row" data-act="edit-flag" data-id="${esc(f.id)}"><span class="dot" style="background:${cvar(f.color)}"></span><div class="body">${esc(f.name)}</div><span class="val">${countIn('flags', f.id)}</span>${ic('chev')}</button>`).join('')}
-      <button class="row" data-act="new-flag"><div class="body act">New flag…</div></button>
-    </div>
-
-    <div class="section-h">Library file</div>
-    <div class="group">
-      <button class="row" data-act="export"><span class="sym" style="background:var(--blue)">${ic('up')}</span><div class="body">Export library (JSON)</div></button>
-      <button class="row" data-act="import"><span class="sym" style="background:var(--green)">${ic('down')}</span><div class="body">Import library… <div class="s">Merges with what is here</div></div></button>
-      <button class="row" data-act="export-bib"><span class="sym" style="background:var(--orange)">${ic('quote')}</span><div class="body">Export saved papers as BibTeX</div></button>
-    </div>
-
-    <div class="section-h">About the index</div>
-    <div class="group">
-      <div class="row"><div class="body">Papers</div><span class="val">${esc(yearsTxt)}</span></div>
-      <div class="row"><div class="body">Updated</div><span class="val">${META ? new Date(META.built).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</span></div>
-    </div>
-    <p class="footnote">Every arXiv paper listed in Computer Vision (cs.CV) or Image and Video Processing (eess.IV), plus vision-language and vision-language-action papers from Robotics, Computation and Language, AI, Machine Learning, Multimedia and Graphics. Rebuilt daily from arXiv's OAI-PMH feed. Topics are assigned by keyword rules on the title and abstract; venues are read from the authors' comments. Thank you to arXiv for use of its open access interoperability.</p>`;
+    <div class="sect">Search everything</div>
+    <div class="toolbar"><div class="search">${ic('search')}<input id="nbq" type="search" placeholder="Search highlights, notes and answers" value="${esc(S.nbQ)}" autocomplete="off" aria-label="Search notebook"></div>
+      <select class="sel" id="nbcol" aria-label="Colour"><option value="">All colours</option>${HL.map(h => `<option value="${h.id}">${h.name}</option>`).join('')}<option value="notes">With notes</option><option value="claude">With Claude</option></select>
+      <button class="btn glassy" data-act="export-all-md">${ic('down')}Export Markdown</button></div>
+    <div class="glass card" id="nbres"></div>
+  </div>
+  <aside class="side">
+    <div class="glass card fill"><h2>Papers</h2><div class="scroll">${papers.length ? papers.map(p => `<button class="srow" data-go="#/read/${esc(p.id)}"><span>${chk(p.id)}${esc(p.s.title)}</span><span class="n">${p.anns.length}</span></button>`).join('') : '<div class="nodata">– Highlight passages while reading and they gather here</div>'}</div></div>
+  </aside></div>`;
+  const draw = () => {
+    const toks = tokens(S.nbQ), col = $('#nbcol').value;
+    let list = anns.filter(a => !col || (col === 'notes' ? (a.note || '').trim() : col === 'claude' ? (a.thread || []).length : a.color === col));
+    if (toks.length) list = list.filter(a => { const h = (a.quote + ' ' + (a.note || '') + ' ' + (a.thread || []).map(m => m.text).join(' ') + ' ' + ((snapshotOf(a.paper) || {}).title || '')).toLowerCase(); return toks.every(t => h.includes(t)); });
+    list.sort((a, b) => b.updated - a.updated);
+    $('#nbres').innerHTML = list.length ? list.slice(0, 300).map(a => annItem(a, true)).join('') + (list.length > 300 ? `<div class="nodata">Showing 300 of ${nf.format(list.length)} — refine the search</div>` : '') : `<div class="empty"><b>${anns.length ? 'No matches' : 'Nothing yet'}</b>${anns.length ? 'Try other words or another colour.' : 'Open a paper, select a passage and pick a colour.'}</div>`;
+  };
+  $('#nbq').addEventListener('input', debounce(e => { S.nbQ = e.target.value; draw(); }, 150));
+  $('#nbcol').onchange = draw;
+  draw();
 }
-function countIn(field, id) { return nf.format(live(LIB.papers).filter(p => (p[field] || []).includes(id)).length); }
-
-/* ---------------- sheet ---------------- */
-const sheet = $('#sheet'), scrim = $('#scrim'), sheetBody = $('#sheet-body');
-$('#sheet-close').innerHTML = ic('x');
-let sheetOnClose = null;
-function openSheet(html, { small = false, title = '', onClose = null } = {}) {
-  sheetOnClose = onClose;
-  const wasOpen = !sheet.hidden && !sheet.classList.contains('closing');
-  sheet.classList.toggle('small', small);
-  $('#sheet-title').textContent = title;
-  sheetBody.innerHTML = html; sheetBody.scrollTop = 0; sheet.classList.remove('scrolled');
-  if (wasOpen) return;
-  sheet.classList.remove('closing', 'settling', 'dragging'); scrim.classList.remove('closing');
-  sheet.style.transform = '';
-  sheet.hidden = false; scrim.hidden = false;
-  sheet.classList.remove('opening'); void sheet.offsetWidth; sheet.classList.add('opening');
-  sheet.addEventListener('animationend', () => sheet.classList.remove('opening'), { once: true });
-  document.body.style.overflow = 'hidden';
+function annItem(a, withPaper) {
+  const h = hlOf(a.color), n = (a.thread || []).filter(m => m.role === 'ai').length;
+  const label = a.kind === 'figure' ? '[Figure] ' : a.kind === 'paper' ? '[Whole paper] ' : '';
+  return `<button class="hitem" data-go="#/read/${esc(a.paper)}/ann/${esc(a.id)}" style="--qc:${h.c}">
+    <div class="q">${esc(label + (a.quote || '').slice(0, 400))}</div>${(a.note || '').trim() ? `<div class="nt">${esc(a.note.slice(0, 240))}</div>` : ''}
+    <div class="mt"><span>${esc(h.name)}</span>${n ? `<span>${n} Claude answer${n === 1 ? '' : 's'}</span>` : ''}<span>${ago(a.updated)}</span>${withPaper ? `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((snapshotOf(a.paper) || {}).title || a.paper)}</span>` : ''}</div></button>`;
 }
-function closeSheet() {
-  if (sheet.hidden || sheet.classList.contains('closing')) return;
-  const cb = sheetOnClose; sheetOnClose = null;
-  sheet.classList.remove('opening', 'settling', 'dragging');
-  sheet.classList.add('closing'); scrim.classList.add('closing');
-  const done = () => { if (!sheet.classList.contains('closing')) return; sheet.hidden = true; scrim.hidden = true; sheet.classList.remove('closing'); scrim.classList.remove('closing'); sheet.style.transform = ''; document.body.style.overflow = ''; };
-  if (reduceMotion.matches) done(); else { sheet.addEventListener('animationend', done, { once: true }); setTimeout(done, 450); }
-  if (cb) cb();
-}
-$('#sheet-close').onclick = closeSheet;
-scrim.onclick = closeSheet;
-sheetBody.addEventListener('scroll', () => sheet.classList.toggle('scrolled', sheetBody.scrollTop > 40), { passive: true });
-addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !sheet.hidden) closeSheet();
-  if (e.key === '/' && sheet.hidden &&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
-    const q = $('#q') || $('#libq'); if (q) { e.preventDefault(); q.focus(); }
-  }
-});
-// drag the sheet down to dismiss (phones)
-(() => {
-  let y0 = null, dy = 0, t0 = 0;
-  const startOk = e => !isWide() && (e.target.closest('.sheet-bar') || e.target.closest('.grabber') || sheetBody.scrollTop <= 0);
-  sheet.addEventListener('touchstart', e => { if (!startOk(e) || e.target.closest('textarea,input,select')) return; y0 = e.touches[0].clientY; dy = 0; t0 = now(); }, { passive: true });
-  sheet.addEventListener('touchmove', e => {
-    if (y0 === null) return;
-    dy = Math.max(0, e.touches[0].clientY - y0);
-    if (dy > 0 && sheetBody.scrollTop <= 0) { sheet.classList.add('dragging'); sheet.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }
-  }, { passive: false });
-  sheet.addEventListener('touchend', () => {
-    if (y0 === null) return;
-    y0 = null; sheet.classList.remove('dragging');
-    const fast = dy / Math.max(1, now() - t0) > .6;
-    if (dy > 140 || (fast && dy > 40)) {
-      sheet.classList.add('settling'); sheet.style.transform = 'translateY(100%)'; scrim.classList.add('closing');
-      const cb = sheetOnClose; sheetOnClose = null;
-      setTimeout(() => { sheet.hidden = true; scrim.hidden = true; sheet.classList.remove('settling'); scrim.classList.remove('closing'); sheet.style.transform = ''; document.body.style.overflow = ''; }, 360);
-      if (cb) cb();
-    } else if (dy > 0) {
-      sheet.classList.add('settling'); sheet.style.transform = '';
-      setTimeout(() => sheet.classList.remove('settling'), 360);
+function annsMarkdown(list) {
+  const by = new Map();
+  for (const a of list) { if (!by.has(a.paper)) by.set(a.paper, []); by.get(a.paper).push(a); }
+  let md = '';
+  for (const [id, as] of by) {
+    const s = snapshotOf(id) || { title: id };
+    md += `# ${s.title}\n\narXiv: https://arxiv.org/abs/${id}\n\n`;
+    as.sort((x, y) => (x.start || 0) - (y.start || 0));
+    for (const a of as) {
+      md += `> ${(a.kind === 'figure' ? '[Figure] ' : a.kind === 'paper' ? '[Whole paper] ' : '') + (a.quote || '').replace(/\n/g, ' ')}\n\n*${hlOf(a.color).name}*\n\n`;
+      if ((a.note || '').trim()) md += `**Note:** ${a.note}\n\n`;
+      for (const m of a.thread || []) if (m.text) md += m.role === 'user' ? `**Q:** ${m.text}\n\n` : `**Claude:** ${m.text}\n\n`;
+      md += '---\n\n';
     }
-  });
-})();
-
-/* ---------------- paper detail ---------------- */
-function openPaper(id) {
-  sheetPaper = id;
-  if (location.hash !== '#paper=' + id) history.replaceState(null, '', '#paper=' + id);
-  if (!snapshotOf(id)) pendingPaper = id;
-  openSheet('', { onClose: () => { sheetPaper = null; if (location.hash.startsWith('#paper=')) history.replaceState(null, '', location.pathname + location.search); } });
-  renderPaper(id);
-}
-function renderPaper(id) {
-  const r = snapshotOf(id);
-  const p = saved(id);
-  if (!r) {
-    sheetBody.innerHTML = `<div class="empty">${loadedYears < (META ? Object.keys(META.years).length : 1) ? '<div class="spinner" style="margin:0 auto 14px"></div><h3>Finding this paper…</h3>' : `${ic('info')}<h3>Paper not in the index</h3><p><a href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">Open ${esc(id)} on arXiv</a></p>`}</div>`;
-    return;
   }
-  $('#sheet-title').textContent = r.title;
+  return md;
+}
+
+/* ---------------- Settings ---------------- */
+function renderSettings() {
+  setHeader('Settings', 'Sync, Claude, categories, flags and your library file');
   const cats = liveCats(), flags = liveFlags();
-  const pc = p ? p.cats || [] : [], pf = p ? p.flags || [] : [];
-  sheetBody.innerHTML = `
-    <h2 class="d-title">${esc(r.title)}</h2>
-    <div class="d-auth" id="d-auth">${esc(r.auth)}</div>
-    <div class="d-meta"><span>${fmtDate(r.ymd)}</span><span>· arXiv ${esc(id)}</span>${r.venue ? `<span class="pill venue">${esc(r.venue)}</span>` : ''}${topicPills(r.bits, 8)}</div>
-    <div class="d-actions">
-      <button data-save="${esc(id)}" class="${p ? 'on' : ''}">${ic(p ? 'bookmarkf' : 'bookmark')}${p ? 'Saved' : 'Save'}</button>
-      <a href="https://arxiv.org/pdf/${esc(id)}" target="_blank" rel="noopener">${ic('doc')}PDF</a>
-      <a href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">${ic('ext')}arXiv</a>
-      <button data-act="cite" data-id="${esc(id)}">${ic('quote')}BibTeX</button>
-    </div>
-    <div class="section-h" style="margin-top:4px">Abstract</div>
-    <div class="prose loading" id="d-abs"><div class="spinner"></div>Loading abstract…</div>
-    <div class="links">
-      <a href="https://arxiv.org/html/${esc(id)}" target="_blank" rel="noopener">HTML</a>
-      <a href="https://www.alphaxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">alphaXiv</a>
-      <a href="https://huggingface.co/papers/${esc(id)}" target="_blank" rel="noopener">Hugging Face</a>
-      <a href="https://www.semanticscholar.org/arxiv/${esc(id)}" target="_blank" rel="noopener">Semantic Scholar</a>
-      <a href="https://scholar.google.com/scholar?q=${encodeURIComponent(r.title)}" target="_blank" rel="noopener">Google Scholar</a>
-    </div>
-    <div class="section-h">Categories</div>
-    <div class="picker">
-      ${cats.map(c => `<button class="chip${pc.includes(c.id) ? ' on' : ''}" data-pcat="${esc(c.id)}"><span class="dot" style="background:${pc.includes(c.id) ? '#fff' : cvar(c.color)}"></span>${esc(c.name)}</button>`).join('')}
-      <button class="chip ghost" data-act="new-cat" data-for="${esc(id)}">${ic('plus')} New category</button>
-    </div>
-    <div class="section-h">Flags</div>
-    <div class="picker">
-      ${flags.map(f => `<button class="chip flag${pf.includes(f.id) ? ' on' : ''}" style="--c:${cvar(f.color)}" data-pflag="${esc(f.id)}">${ic('flag').replace('class="i"', `class="i" style="color:${pf.includes(f.id) ? '#fff' : cvar(f.color)}"`)}${esc(f.name)}</button>`).join('')}
-    </div>
-    <div class="section-h">Notes</div>
-    <textarea class="note" id="d-note" placeholder="Your notes on this paper — ideas, results to check, how it relates to your work…">${esc(p ? p.note : '')}</textarea>
-    <div class="saved-at" id="d-saved">${p ? `Saved ${new Date(p.added).toLocaleDateString([], { dateStyle: 'medium' })}` : 'Choosing a category, a flag or writing a note saves the paper.'}</div>`;
-  const note = $('#d-note');
-  const saveNote = debounce(() => { setPaper(id, { note: note.value }); const s = $('#d-saved'); if (s) s.textContent = 'Note saved'; refreshSaveButton(id); }, 600);
-  note.addEventListener('input', () => { const s = $('#d-saved'); if (s) s.textContent = 'Editing…'; saveNote(); });
-  loadAbs(id).then(a => {
-    if (sheetPaper !== id) return;
-    const el = $('#d-abs'); if (!el) return;
-    el.classList.remove('loading');
-    if (!a) { el.innerHTML = `<p>Abstract not available. <a href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">Read it on arXiv</a>.</p>`; return; }
-    el.innerHTML = `<p>${esc(a[0])}</p>${a[2] ? `<p style="color:var(--secondary);font-size:13px;margin-top:10px">Comments: ${esc(a[2])}</p>` : ''}${a[3] ? `<p style="color:var(--secondary);font-size:13px">Journal: ${esc(a[3])}</p>` : ''}`;
-    $('#d-auth').textContent = a[1].join(', ');
-  });
-}
-function refreshSaveButton(id) {
-  const b = sheetBody.querySelector(`.d-actions [data-save]`);
-  if (!b || sheetPaper !== id) return;
-  const p = saved(id);
-  b.className = p ? 'on' : ''; b.innerHTML = `${ic(p ? 'bookmarkf' : 'bookmark')}${p ? 'Saved' : 'Save'}`;
-}
-
-async function bibtex(id) {
-  const r = snapshotOf(id); const a = await loadAbs(id);
-  const authors = a ? a[1] : (r.auth || '').replace(/ \+\d+$/, '').split(', ');
-  const year = Math.floor(r.ymd / 10000);
-  const key = ((authors[0] || 'anon').split(' ').pop() || 'anon').toLowerCase().replace(/[^a-z]/g, '') + year + ((r.title.match(/[A-Za-z]{4,}/) || ['paper'])[0]).toLowerCase();
-  return `@article{${key},\n  title = {${r.title}},\n  author = {${authors.join(' and ')}},\n  journal = {arXiv preprint arXiv:${id}},\n  year = {${year}},\n  url = {https://arxiv.org/abs/${id}}\n}`;
-}
-async function copyText(t, msg) {
-  try { await navigator.clipboard.writeText(t); toast(msg); }
-  catch { openSheet(`<div class="form-title">Copy</div><textarea class="note" readonly>${esc(t)}</textarea>`, { small: true }); }
-}
-
-/* ---------------- category / flag editors ---------------- */
-function editorSheet(kind, item, forPaper) {
-  const isNew = !item;
-  const color = item ? item.color : COLORS[(kind === 'cat' ? liveCats().length : liveFlags().length) % COLORS.length];
-  const noun = kind === 'cat' ? 'category' : 'flag';
-  openSheet(`
-    <div class="form-title">${isNew ? 'New ' + noun : 'Edit ' + noun}</div>
-    <p class="form-text">${kind === 'cat' ? 'Categories are folders for papers — a paper can sit in several. Use “Parent / Child” names for sub-categories.' : 'Flags mark a paper’s status, like To read or Important.'}</p>
-    <input class="field" id="ed-name" value="${esc(item ? item.name : '')}" placeholder="${kind === 'cat' ? 'e.g. VLM / Hallucination' : 'e.g. Reproduce'}" maxlength="80" autocomplete="off">
-    <div class="group" style="margin-top:8px"><div class="row"><div class="body">Colour</div>
-      <div class="swatches" id="ed-colors">${COLORS.map(c => `<button data-c="${c}" class="${c === color ? 'on' : ''}" style="background:${cvar(c)}" aria-label="${c}"></button>`).join('')}</div></div></div>
-    <div class="form-actions">${isNew ? '' : `<button class="btn destructive" id="ed-del">Delete</button>`}<button class="btn primary" id="ed-ok">${isNew ? 'Create' : 'Done'}</button></div>`, { small: true });
-  let chosen = color;
-  $('#ed-colors').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; chosen = b.dataset.c; $('#ed-colors').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
-  const name = $('#ed-name');
-  setTimeout(() => name.focus(), reduceMotion.matches ? 0 : 350);
-  const ok = () => {
-    const n = name.value.trim();
-    if (!n) { name.focus(); return; }
-    const coll = kind === 'cat' ? LIB.cats : LIB.flags;
-    let it = item;
-    if (!it) { it = { id: uid(kind === 'cat' ? 'c' : 'f'), order: 100 + liveFlags().length }; coll[it.id] = it; }
-    Object.assign(it, { name: n, color: chosen, updated: now() });
-    if (forPaper && isNew) { const p = ensureSaved(forPaper); const f = kind === 'cat' ? 'cats' : 'flags'; p[f] = [...new Set([...(p[f] || []), it.id])]; p.updated = now(); }
-    libChanged();
-    if (forPaper) openPaperAgain(forPaper); else { closeSheet(); if (S.view === 'settings') renderSettings(); }
-    toast(isNew ? `${n} created` : 'Saved');
-  };
-  $('#ed-ok').onclick = ok;
-  name.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
-  if (!isNew) $('#ed-del').onclick = () => {
-    const users = live(LIB.papers).filter(p => (p[kind === 'cat' ? 'cats' : 'flags'] || []).includes(item.id)).length;
-    if (users && !confirm(`Delete “${item.name}”? It is removed from ${users} paper${users === 1 ? '' : 's'}; the papers stay in your library.`)) return;
-    const before = { ...item };
-    item.deleted = true; item.updated = now();
-    libChanged(); closeSheet(); if (S.view === 'settings') renderSettings();
-    toast(`${item.name} deleted`, 'Undo', () => { Object.assign(item, before, { deleted: false, updated: now() }); libChanged(); if (S.view === 'settings') renderSettings(); });
-  };
-}
-function openPaperAgain(id) { sheetPaper = id; openSheet('', { onClose: () => { sheetPaper = null; if (location.hash.startsWith('#paper=')) history.replaceState(null, '', location.pathname); } }); renderPaper(id); }
-
-function filtersSheet() {
-  const ys = META ? Object.keys(META.years).sort() : [];
-  const opt = (v, sel, label) => `<option value="${v}"${String(sel) === String(v) ? ' selected' : ''}>${label}</option>`;
-  const VEN = ['CVPR', 'ICCV', 'ECCV', 'NeurIPS', 'ICLR', 'ICML', 'AAAI', 'IJCAI', 'WACV', 'BMVC', 'ACCV', '3DV', 'TPAMI', 'IJCV', 'TIP', 'ACM MM', 'MICCAI', 'CoRL', 'RSS', 'ICRA', 'IROS', 'RA-L', 'SIGGRAPH', 'ACL', 'EMNLP', 'TMLR'];
-  openSheet(`<div class="form-title">Filters</div>
-    <div class="filters">
-      <label>Years</label>
-      <div class="yr"><select id="f-from" aria-label="From year">${opt(0, S.yFrom, 'Any')}${ys.map(y => opt(y, S.yFrom, y)).join('')}</select><span>to</span>
-        <select id="f-to" aria-label="To year">${opt(0, S.yTo, 'Any')}${ys.map(y => opt(y, S.yTo, y)).join('')}</select></div>
-      <label>Venue (read from the authors’ comments)</label>
-      <div class="yr"><select id="f-venue" aria-label="Venue">${opt('', S.venue, 'Any venue')}${VEN.map(v => opt(v, S.venue, v)).join('')}</select></div>
-      <div class="group" style="margin-top:8px">
-        <label class="row"><div class="body">Only papers with a known venue</div><input type="checkbox" id="f-vonly" ${S.venueOnly ? 'checked' : ''} class="switch"></label>
-        <label class="row"><div class="body">Match all selected topics<div class="s">Off: a paper with any of them matches</div></div><input type="checkbox" id="f-all" ${S.topicMode === 'all' ? 'checked' : ''} class="switch"></label>
+  const yearsTxt = META ? `${nf.format(META.total)} papers, ${Object.keys(META.years).sort()[0]}–${Object.keys(META.years).sort().pop()}` : 'Loading…';
+  const cnt = (f, id) => nf.format(live(LIB.papers).filter(p => (p[f] || []).includes(id)).length);
+  $('#main').innerHTML = `
+  <div class="grid g2">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="glass card"><h2>Claude</h2>
+        <div class="srow2"><span class="dot ${AI.ok === true ? 'ok' : AI.ok === false ? 'bad' : AI.ok === 'down' ? 'warn' : ''}"></span><div class="grow"><div class="ttl">${AI.ok === true ? 'Signed in' : AI.token ? (AI.ok === 'down' ? 'Service unreachable' : 'Sign in again') : 'Not signed in'}</div><div class="sub">Answers run on your own server with your Claude subscription</div></div>${AI.token ? '<button class="btn glassy" data-act="ai-signout">Sign out</button>' : ''}</div>
+        ${AI.ok === true ? '' : `<div class="form-row"><input class="field" id="ai-pw" type="password" placeholder="Password" autocomplete="current-password"><button class="btn primary" data-act="ai-signin">Sign in</button></div>`}
+        <div class="srow2"><div class="grow"><div class="ttl">Default model</div><div class="sub">Default suits most questions; Opus for hard derivations, Haiku for quick ones</div></div>
+          <select class="sel" id="ai-model">${[['default', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([v, l]) => `<option value="${v}"${AI.model === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="srow2"><div class="grow"><div class="ttl">Service address</div><div class="sub">${esc(AI.url)}</div></div><button class="btn glassy" data-act="ai-url">Change</button></div>
+      </div>
+      <div class="glass card"><h2>Sync across devices</h2>
+        <div class="srow2"><span class="dot ${SYNC.token ? (SYNC.status ? 'bad' : 'ok') : ''}"></span><div class="grow"><div class="ttl">GitHub Gist sync</div><div class="sub" id="sync-status">${esc(syncLabel())}</div></div>${SYNC.token ? '<button class="btn glassy" data-act="sync-now">Sync now</button>' : ''}</div>
+        <div class="muted" style="margin:10px 0">Highlights, notes, threads, categories and reading progress are kept in a private gist on your GitHub account, so every device you set up sees the same library. Create a token with only gist access: <a href="https://github.com/settings/tokens/new?scopes=gist&description=CV%20Papers%20library" target="_blank" rel="noopener">github.com → new token (gist)</a>.</div>
+        <div class="form-row"><input class="field" id="s-token" type="password" placeholder="Token (ghp_… or github_pat_…)" value="${esc(SYNC.token)}" autocomplete="off" spellcheck="false"><button class="btn primary" data-act="sync-save">${SYNC.token ? 'Update' : 'Turn on'}</button>${SYNC.token ? '<button class="btn danger" data-act="sync-off">Turn off</button>' : ''}</div>
+      </div>
+      <div class="glass card"><h2>Library file</h2>
+        <div class="srow2"><div class="grow"><div class="ttl">Export library</div><div class="sub">Everything, as JSON</div></div><button class="btn glassy" data-act="export">${ic('up')}Export</button></div>
+        <div class="srow2"><div class="grow"><div class="ttl">Import library</div><div class="sub">Merges with what is here</div></div><button class="btn glassy" data-act="import">${ic('down')}Import</button></div>
+        <div class="srow2"><div class="grow"><div class="ttl">Saved papers as BibTeX</div></div><button class="btn glassy" data-act="export-bib">${ic('quote')}BibTeX</button></div>
+        <div class="srow2"><div class="grow"><div class="ttl">All highlights and notes</div></div><button class="btn glassy" data-act="export-all-md">${ic('down')}Markdown</button></div>
       </div>
     </div>
-    <div class="form-actions"><button class="btn plain" id="f-reset">Reset</button><button class="btn primary" id="f-ok">Show papers</button></div>`, { small: true });
-  $('#f-ok').onclick = () => {
-    S.yFrom = +$('#f-from').value; S.yTo = +$('#f-to').value; if (S.yFrom && S.yTo && S.yFrom > S.yTo) [S.yFrom, S.yTo] = [S.yTo, S.yFrom];
-    S.venue = $('#f-venue').value; S.venueOnly = $('#f-vonly').checked; S.topicMode = $('#f-all').checked ? 'all' : 'any';
-    saveUI(); closeSheet(); renderBrowse();
-  };
-  $('#f-reset').onclick = () => { Object.assign(S, { yFrom: 0, yTo: 0, venue: '', venueOnly: false, topicMode: 'any' }); saveUI(); closeSheet(); renderBrowse(); };
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="glass card"><h2>Categories <button class="act" data-act="new-cat">New category</button></h2>
+        ${cats.length ? cats.map(c => `<button class="srow" data-act="edit-cat" data-id="${esc(c.id)}"><span><span class="chk" style="background:${ccol(c.color)};width:10px;height:10px;margin-right:12px"></span>${esc(c.name)}</span><span class="n">${cnt('cats', c.id)}</span></button>`).join('') : '<div class="nodata">– No categories yet</div>'}</div>
+      <div class="glass card"><h2>Flags <button class="act" data-act="new-flag">New flag</button></h2>
+        ${flags.map(f => `<button class="srow" data-act="edit-flag" data-id="${esc(f.id)}"><span><span class="chk" style="background:${ccol(f.color)};width:10px;height:10px;margin-right:12px"></span>${esc(f.name)}</span><span class="n">${cnt('flags', f.id)}</span></button>`).join('')}</div>
+      <div class="glass card"><h2>About the index</h2><div class="kv"><span>Papers</span><span>${esc(yearsTxt)}</span><span>Updated</span><span>${META ? new Date(META.built).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '–'}</span></div>
+        <div class="muted" style="margin-top:12px">Every arXiv paper in Computer Vision (cs.CV) or Image and Video Processing (eess.IV), plus vision, VLM and VLA papers from Robotics, Language, AI, Machine Learning, Multimedia and Graphics. Rebuilt daily from arXiv’s OAI-PMH feed. Papers open from arXiv’s HTML version when it exists (most papers since late 2023), otherwise from the PDF.</div></div>
+    </div>
+  </div>`;
+  $('#ai-model').onchange = e => { AI.model = e.target.value; saveAI(); toast('Default model saved'); };
 }
 
-function syncSheet() {
-  openSheet(`<div class="form-title">Sync with GitHub</div>
-    <p class="form-text">Create a GitHub token that can only manage gists: <a href="https://github.com/settings/tokens/new?scopes=gist&description=CV%20Papers%20library" target="_blank" rel="noopener">github.com → New token (gist scope)</a>. Paste it here on each device. The token stays in this browser and is sent only to api.github.com.</p>
-    <input class="field" id="s-token" type="password" placeholder="Token (ghp_… or github_pat_…)" value="${esc(SYNC.token)}" autocomplete="off" spellcheck="false">
-    <input class="field" id="s-gist" placeholder="Gist id (optional — found or created automatically)" value="${esc(SYNC.gistId)}" autocomplete="off" spellcheck="false">
-    <div class="form-actions"><button class="btn plain" id="s-cancel">Cancel</button><button class="btn primary" id="s-ok">Save and sync</button></div>`, { small: true });
-  $('#s-cancel').onclick = closeSheet;
-  $('#s-ok').onclick = () => {
-    SYNC.token = $('#s-token').value.trim(); SYNC.gistId = $('#s-gist').value.trim(); SYNC.status = '';
-    store.set(SYNC_KEY, SYNC); closeSheet(); renderSettings(); syncNow(true);
-  };
+/* ---------------- modal + editors ---------------- */
+function modal(html, onReady) {
+  const scrim = document.createElement('div'); scrim.className = 'scrim';
+  const m = document.createElement('div'); m.className = 'modal glass'; m.innerHTML = html;
+  document.body.append(scrim, m);
+  const close = () => { scrim.classList.add('closing'); m.classList.add('closing'); setTimeout(() => { scrim.remove(); m.remove(); }, reduceMotion.matches ? 0 : 220); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  scrim.onclick = close; document.addEventListener('keydown', key);
+  onReady && onReady(m, close);
+  return close;
+}
+function confirmBox(title, text, okLabel, danger) {
+  return new Promise(res => modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="acts"><button class="btn glassy" data-x="0">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-x="1">${esc(okLabel)}</button></div>`,
+    (m, close) => m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { close(); res(b.dataset.x === '1'); })));
+}
+function editorModal(kind, item, onCreated) {
+  const isNew = !item, noun = kind === 'cat' ? 'category' : 'flag';
+  const keys = Object.keys(COLORS);
+  let chosen = item ? item.color : keys[(kind === 'cat' ? liveCats().length : liveFlags().length) % keys.length];
+  modal(`<h3>${isNew ? 'New ' + noun : 'Edit ' + noun}</h3><p>${kind === 'cat' ? 'Categories are folders for papers; a paper can be in several. Use “Parent / Child” names for sub-categories.' : 'Flags mark a paper’s status, like To read or Important.'}</p>
+    <input class="field" id="ed-name" value="${esc(item ? item.name : '')}" placeholder="${kind === 'cat' ? 'e.g. VLM / Hallucination' : 'e.g. Reproduce'}" maxlength="80" autocomplete="off">
+    <div class="k" style="margin:16px 0 8px">Colour</div><div class="swatches" id="ed-colors">${keys.map(c => `<button data-c="${c}" class="${c === chosen ? 'on' : ''}" style="background:${COLORS[c]}" aria-label="${c}"></button>`).join('')}</div>
+    <div class="acts">${isNew ? '' : '<button class="btn danger" id="ed-del" style="margin-right:auto">Delete</button>'}<button class="btn glassy" id="ed-cancel">Cancel</button><button class="btn primary" id="ed-ok">${isNew ? 'Create' : 'Save'}</button></div>`, (m, close) => {
+    const name = m.querySelector('#ed-name');
+    setTimeout(() => name.focus(), 50);
+    m.querySelector('#ed-colors').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; chosen = b.dataset.c; m.querySelectorAll('#ed-colors button').forEach(x => x.classList.toggle('on', x === b)); };
+    m.querySelector('#ed-cancel').onclick = close;
+    const ok = () => {
+      const n = name.value.trim(); if (!n) { name.focus(); return; }
+      const coll = kind === 'cat' ? LIB.cats : LIB.flags;
+      let it = item;
+      if (!it) { it = { id: uid(kind === 'cat' ? 'c' : 'f'), order: 100 + liveFlags().length }; coll[it.id] = it; }
+      Object.assign(it, { name: n, color: chosen, updated: now() });
+      libChanged(kind); close(); toast(isNew ? `${n} created` : 'Saved');
+      if (isNew && onCreated) onCreated(it);
+    };
+    m.querySelector('#ed-ok').onclick = ok;
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+    if (!isNew) m.querySelector('#ed-del').onclick = async () => {
+      close();
+      const users = live(LIB.papers).filter(p => (p[kind === 'cat' ? 'cats' : 'flags'] || []).includes(item.id)).length;
+      if (users && !await confirmBox(`Delete “${item.name}”?`, `It is removed from ${users} paper${users === 1 ? '' : 's'}; the papers stay in your library.`, 'Delete', true)) return;
+      const before = { ...item };
+      item.deleted = true; item.updated = now(); libChanged(kind);
+      toast(`${item.name} deleted`, 'Undo', () => { Object.assign(item, before, { deleted: false, updated: now() }); libChanged(kind); });
+    };
+  });
 }
 
 /* ---------------- export / import ---------------- */
@@ -732,15 +730,19 @@ function download(name, text, type) {
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+async function bibtex(id) {
+  const r = snapshotOf(id) || { title: id, auth: '', ymd: 0 }; const a = await loadAbs(id);
+  const authors = a ? a[1] : (r.auth || '').replace(/ \+\d+$/, '').split(', ');
+  const year = Math.floor(r.ymd / 10000) || '';
+  const key = ((authors[0] || 'anon').split(' ').pop() || 'anon').toLowerCase().replace(/[^a-z]/g, '') + year + ((r.title.match(/[A-Za-z]{4,}/) || ['paper'])[0]).toLowerCase();
+  return `@article{${key},\n  title = {${r.title}},\n  author = {${authors.join(' and ')}},\n  journal = {arXiv preprint arXiv:${id}},\n  year = {${year}},\n  url = {https://arxiv.org/abs/${id}}\n}`;
+}
+async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch { modal(`<h3>Copy</h3><textarea class="field" readonly style="min-height:200px">${esc(t)}</textarea><div class="acts"><button class="btn primary" data-x>Done</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close); } }
 $('#import-file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try {
-    const data = JSON.parse(await f.text());
-    if (!data || typeof data.papers !== 'object') throw new Error();
-    LIB = mergeLibs(LIB, data); libChanged(); if (S.view === 'settings') renderSettings();
-    toast(`Imported — ${nf.format(live(LIB.papers).length)} papers in library`);
-  } catch { toast('That file is not a CV Papers library export'); }
+  try { const data = JSON.parse(await f.text()); if (!data || typeof data.papers !== 'object') throw new Error(); LIB = normLib(mergeLibs(LIB, data)); libChanged('import'); toast(`Imported — ${nf.format(live(LIB.papers).length)} papers in library`); }
+  catch { toast('That file is not a CV Papers library export'); }
 };
 
 /* ---------------- toast ---------------- */
@@ -750,67 +752,105 @@ function toast(msg, action, fn) {
   clearTimeout(toastT);
   t.classList.remove('closing');
   t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action)}</button>` : ''}`;
+  const hide = () => { t.classList.add('closing'); setTimeout(() => { if (t.classList.contains('closing')) { t.hidden = true; t.classList.remove('closing'); } }, 260); };
   if (action) t.querySelector('button').onclick = () => { fn(); hide(); };
   t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
-  const hide = () => { t.classList.add('closing'); setTimeout(() => { if (t.classList.contains('closing')) { t.hidden = true; t.classList.remove('closing'); } }, 260); };
-  toastT = setTimeout(hide, action ? 5000 : 2200);
+  toastT = setTimeout(hide, action ? 5000 : 2400);
+}
+
+/* ---------------- card tilt ---------------- */
+function bindTilt() {
+  if (reduceMotion.matches || matchMedia('(hover: none)').matches) return;
+  $$('.glass.tilt').forEach(el => {
+    if (el.dataset.tilt) return; el.dataset.tilt = '1';
+    el.addEventListener('mousemove', e => { const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, amp = Math.max(1, 3.5 - r.width / 500);
+      el.style.transform = `perspective(1400px) rotateX(${(0.5 - y) * amp}deg) rotateY(${(x - 0.5) * amp}deg) translateZ(4px)`; el.classList.add('hov'); });
+    el.addEventListener('mouseleave', () => { el.style.transform = ''; el.classList.remove('hov'); });
+  });
 }
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', async e => {
   const t = e.target;
   const sv = t.closest('[data-save]');
-  if (sv) { e.stopPropagation(); const id = sv.dataset.save; toggleSave(id); if (sheetPaper === id) refreshSaveButton(id); return; }
-  const v = t.closest('[data-view]');
-  if (v) { setView(v.dataset.view); return; }
-  const l = t.closest('[data-lib]');
-  if (l) { S.lib = { kind: l.dataset.lib, id: l.dataset.id || '' }; saveUI(); if (S.view !== 'library') { S.view = 'library'; render(true); } else { renderNav(); $('#navbar-in').innerHTML = ''; renderLibrary(); scrollTo(0, 0); } return; }
+  if (sv && !t.closest('.rpanel')) { e.stopPropagation(); toggleSave(sv.dataset.save); return; }
+  const g = t.closest('[data-go]');
+  if (g && g.dataset.go) { e.preventDefault(); go(g.dataset.go); return; }
   const tp = t.closest('[data-topic]');
   if (tp) {
     const name = tp.dataset.topic;
-    if (!name) S.topics = []; else S.topics = S.topics.includes(name) ? S.topics.filter(x => x !== name) : [...S.topics, name];
-    $('#topic-chips').querySelectorAll('[data-topic]').forEach(b => b.classList.toggle('on', b.dataset.topic ? S.topics.includes(b.dataset.topic) : !S.topics.length));
+    S.topics = !name ? [] : S.topics.includes(name) ? S.topics.filter(x => x !== name) : [...S.topics, name];
+    $$('#topic-chips [data-topic]').forEach(b => b.classList.toggle('on', b.dataset.topic ? S.topics.includes(b.dataset.topic) : !S.topics.length));
     saveUI(); applyFilter(false); return;
   }
-  const pc = t.closest('[data-pcat]');
-  if (pc && sheetPaper) { const id = sheetPaper, c = pc.dataset.pcat, p = ensureSaved(id); const has = (p.cats || []).includes(c); setPaper(id, { cats: has ? p.cats.filter(x => x !== c) : [...(p.cats || []), c] });
-    pc.classList.toggle('on', !has); pc.querySelector('.dot').style.background = !has ? '#fff' : cvar(LIB.cats[c].color); refreshSaveButton(id); return; }
-  const pf = t.closest('[data-pflag]');
-  if (pf && sheetPaper) { const id = sheetPaper, f = pf.dataset.pflag, p = ensureSaved(id); const has = (p.flags || []).includes(f); setPaper(id, { flags: has ? p.flags.filter(x => x !== f) : [...(p.flags || []), f] });
-    pf.classList.toggle('on', !has); pf.querySelector('svg').style.color = !has ? '#fff' : cvar(LIB.flags[f].color); refreshSaveButton(id); return; }
   const a = t.closest('[data-act]');
   if (a) {
     const act = a.dataset.act;
-    if (act === 'filters') filtersSheet();
-    else if (act === 'clear-q') { S.q = ''; $('#q').value = ''; a.setAttribute('data-off', ''); applyFilter(false); saveUI(); $('#q').focus(); }
-    else if (act === 'clear-libq') { S.libQ = ''; $('#libq').value = ''; a.setAttribute('data-off', ''); saveUI(); renderLibrary(); }
-    else if (act === 'new-cat') editorSheet('cat', null, a.dataset.for);
-    else if (act === 'edit-cat') editorSheet('cat', LIB.cats[a.dataset.id]);
-    else if (act === 'new-flag') editorSheet('flag', null);
-    else if (act === 'edit-flag') editorSheet('flag', LIB.flags[a.dataset.id]);
-    else if (act === 'cite') copyText(await bibtex(a.dataset.id), 'BibTeX copied');
+    if (act === 'clear-q') { S.q = ''; $('#q').value = ''; a.setAttribute('data-off', ''); applyFilter(false); saveUI(); $('#q').focus(); }
+    else if (act === 'clear-libq') { S.libQ = ''; saveUI(); renderLibrary(); }
+    else if (act === 'reset-filters') { Object.assign(S, { yFrom: 0, yTo: 0, venue: '', venueOnly: false, unseen: false, topicMode: 'any', topics: [] }); saveUI(); renderBrowse(); }
+    else if (act === 'new-cat') editorModal('cat', null);
+    else if (act === 'edit-cat') editorModal('cat', LIB.cats[a.dataset.id]);
+    else if (act === 'new-flag') editorModal('flag', null);
+    else if (act === 'edit-flag') editorModal('flag', LIB.flags[a.dataset.id]);
     else if (act === 'export') download(`cv-papers-library-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(LIB, null, 1), 'application/json');
-    else if (act === 'export-bib') { const ps = live(LIB.papers); if (!ps.length) { toast('No saved papers yet'); return; } const bibs = []; for (const p of ps) bibs.push(await bibtex(p.id)); download('cv-papers-library.bib', bibs.join('\n\n'), 'application/x-bibtex'); }
     else if (act === 'import') $('#import-file').click();
-    else if (act === 'sync-setup') syncSheet();
+    else if (act === 'export-bib') { const ps = live(LIB.papers); if (!ps.length) { toast('No saved papers yet'); return; } const bibs = []; for (const p of ps) bibs.push(await bibtex(p.id)); download('cv-papers-library.bib', bibs.join('\n\n'), 'application/x-bibtex'); }
+    else if (act === 'export-all-md') { const l = live(LIB.ann); if (!l.length) { toast('No highlights yet'); return; } download('cv-papers-notes.md', annsMarkdown(l), 'text/markdown'); }
+    else if (act === 'sync-save') { SYNC.token = $('#s-token').value.trim(); SYNC.status = ''; store.set(SYNC_KEY, SYNC); renderSettings(); syncNow(true); }
     else if (act === 'sync-now') syncNow(true);
-    else if (act === 'sync-off') { if (confirm('Turn off sync on this device? Your library stays here and in the gist.')) { SYNC = { token: '', gistId: '', last: 0, status: '' }; store.set(SYNC_KEY, SYNC); renderSettings(); renderFoot(); } }
+    else if (act === 'sync-off') { if (await confirmBox('Turn off sync on this device?', 'Your library stays here and in the gist.', 'Turn off')) { SYNC = { token: '', gistId: '', last: 0, status: '' }; store.set(SYNC_KEY, SYNC); renderSettings(); setStatus(); } }
+    else if (act === 'ai-signin') {
+      const pw = $('#ai-pw').value; if (!pw) { $('#ai-pw').focus(); return; }
+      a.disabled = true;
+      try { const r = await aiFetch('/api/login', { method: 'POST', body: JSON.stringify({ password: pw }) }); AI.token = r.token; AI.ok = true; saveAI(); toast('Signed in to Claude'); }
+      catch (err) { toast(err.message.includes('401') || err.message.includes('Sign in') ? 'Wrong password' : err.message); }
+      a.disabled = false; setStatus(); renderSettings();
+    }
+    else if (act === 'ai-signout') { AI.token = ''; AI.ok = null; saveAI(); setStatus(); renderSettings(); }
+    else if (act === 'ai-url') modal(`<h3>Claude service address</h3><p>The papers-ai service that runs Claude for you.</p><input class="field" id="ai-u" value="${esc(AI.url)}"><div class="acts"><button class="btn glassy" data-x="0">Cancel</button><button class="btn primary" data-x="1">Save</button></div>`,
+      (m, close) => m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { if (b.dataset.x === '1') { AI.url = m.querySelector('#ai-u').value.trim() || AI.url; saveAI(); aiCheck(); renderSettings(); } close(); }));
     return;
   }
   const row = t.closest('.prow');
-  if (row) {
-    const k = +row.dataset.k;
-    const id = S.view === 'library' ? LIBITEMS[k] && LIBITEMS[k].id : ROWS[RESULT[k]] && ROWS[RESULT[k]][0];
-    if (id) openPaper(id);
-  }
+  if (row && row.dataset.id) go('#/read/' + encodeURIComponent(row.dataset.id));
 });
-addEventListener('hashchange', () => { const m = /^#paper=(.+)$/.exec(location.hash); if (m && sheetPaper !== decodeURIComponent(m[1])) openPaper(decodeURIComponent(m[1])); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SYNC.token && now() - SYNC.last > 60000) syncNow(); });
-addEventListener('storage', e => { if (e.key === LIB_KEY && e.newValue) { try { LIB = JSON.parse(e.newValue); renderNav(); if (S.view === 'library') renderLibrary(); else refreshRows(); } catch {} } });
-matchMedia('(min-width: 900px)').addEventListener('change', () => render(false));
+listeners.add(what => {
+  setStatus();
+  if (what === 'rows' || what === 'meta') {
+    if (VIEW.name === 'browse') { if (what === 'meta') renderBrowse(); else applyFilter(true); }
+    else if (VIEW.name === 'home') fillNewPapers();
+    return;
+  }
+  if (VIEW.name === 'read') return; // the reader updates itself
+  if (VIEW.name === 'browse') browseList.redraw(true);
+  else if (VIEW.name === 'library' && !(document.activeElement && document.activeElement.id === 'libq')) renderLibrary();
+  else if (VIEW.name === 'home') renderHome();
+  else if (VIEW.name === 'settings' && !document.activeElement?.matches('input')) renderSettings();
+  else if (VIEW.name === 'notebook' && !document.activeElement?.matches('input')) renderNotebook();
+  bindTilt();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (SYNC.token && now() - SYNC.last > 60000) syncNow(); } else scheduleSync.flush && SYNC.token && scheduleSync.flush(); });
+addEventListener('storage', e => { if (e.key === LIB_KEY && e.newValue) { try { LIB = normLib(JSON.parse(e.newValue)); for (const f of listeners) f('storage'); } catch {} } });
+addEventListener('keydown', e => {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { const q = $('#q') || $('#libq') || $('#nbq'); if (q) { e.preventDefault(); q.focus(); } }
+});
 
 /* ---------------- start ---------------- */
-render(false);
-loadIndex();
-{ const m = /^#paper=(.+)$/.exec(location.hash); if (m) openPaper(decodeURIComponent(m[1])); }
-if (SYNC.token) syncNow();
+function start() {
+  // Resume: on app launch (not on reloads within the session) go back to where you were reading.
+  let launched = false;
+  try { launched = sessionStorage.getItem('cvp-launched'); sessionStorage.setItem('cvp-launched', '1'); } catch {}
+  if (!launched && (!location.hash || location.hash === '#/' || location.hash === '#/home') && LIB.last && LIB.last.paper && now() - (LIB.last.t || 0) < 30 * 86400e3) {
+    history.replaceState(null, '', '#/read/' + encodeURIComponent(LIB.last.paper));
+    window.__resume = LIB.last;
+  }
+  // old v1 links: #paper=<id>
+  const old = /^#paper=(.+)$/.exec(location.hash);
+  if (old) history.replaceState(null, '', '#/read/' + old[1]);
+  setHeader(); setStatus(); route();
+  loadIndex();
+  if (SYNC.token) syncNow();
+  aiCheck();
+}
+window.addEventListener('DOMContentLoaded', start);

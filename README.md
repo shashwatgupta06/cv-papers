@@ -21,16 +21,20 @@ every day by GitHub Actions.
 
 ## Features
 
-- Instant search over titles, authors and arXiv ids across the whole index, with topic chips, year range,
-  venue filter and sorting (newest, oldest, best match).
-- Paper sheet with the abstract, links to the PDF, arXiv, HTML, alphaXiv, Hugging Face, Semantic Scholar and
-  Google Scholar, and one-tap BibTeX.
-- Library: categories (use `Parent / Child` names for sub-categories), coloured flags, free-text notes;
-  search inside your notes; sort by saved, edited, paper date or title.
-- Your data stays yours: the library is stored in the browser; optional sync to a **private gist** on your
-  own GitHub account (token with `gist` scope only) keeps every device in step. Export / import JSON and
-  export BibTeX.
-- Installable as a home-screen web app; light and dark mode; works on phone and desktop.
+- **Search** titles, authors and arXiv ids across the whole index, with topic chips, year range, venue filter,
+  "hide papers I have opened" and sorting. Every list shows whether you have opened a paper (grey), are reading it
+  (blue, with progress) or have read it (green).
+- **Read inside the app.** Papers open from arXiv's HTML version (MathML equations, figures) or, when there is none,
+  from the PDF via pdf.js with a selectable text layer.
+- **Highlights** in five colours (Key idea, Got it, Definition, Confusing, Asked Claude), anchored to the text so
+  they survive reloads and new paper versions; **notes** on each highlight (Markdown and LaTeX math) and a note per paper.
+- **Ask Claude** about a passage, a figure (the model looks at the image) or the whole paper, with follow-ups; answers
+  are saved on the passage. Runs on a small self-hosted service (`server/`) using the owner's Claude subscription.
+- **Notebook**: every highlight, note and answer, searchable and exportable as Markdown; per-paper progress.
+- **Resume**: the app reopens at the exact paragraph you were reading.
+- **Library**: categories (`Parent / Child` names for sub-categories), coloured flags, a dashboard home page.
+- Your data stays yours: everything lives in the browser, optionally synced to a **private gist** on your own GitHub
+  account. Export / import JSON, BibTeX and Markdown.
 
 ## How it works
 
@@ -49,7 +53,9 @@ arXiv OAI-PMH ──► scripts/harvest.py ──► data/raw/*.jsonl ──► 
 - `.github/workflows/update.yml` runs both daily, keeps the raw metadata as the `data` release asset, and
   deploys `site/` to GitHub Pages.
 - The front end is plain HTML, CSS and JavaScript (no framework): a virtualised list renders the
-  hundreds of thousands of rows smoothly.
+  hundreds of thousands of rows smoothly; `site/reader.js` is the reader.
+- `server/papers_ai` is a small FastAPI service: the reader posts a question with its context, the service
+  runs `claude -p` and streams the answer into SQLite, and the reader polls for it. Sign-in is one password.
 
 ## Run locally
 

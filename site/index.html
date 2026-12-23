@@ -3,47 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Every computer vision, vision-language (VLM) and vision-language-action (VLA) paper on arXiv — searchable, with a personal library: categories, flags and notes.">
+<meta name="description" content="Every computer vision, vision-language (VLM) and vision-language-action (VLA) paper on arXiv — search, read, highlight, take notes and ask Claude.">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="CV Papers">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0B0E14">
 <title>CV Papers</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
 <link rel="stylesheet" href="app.css?v=dev">
 </head>
 <body>
-<div class="app">
-  <aside class="sidebar" aria-label="Sections">
-    <div class="side-brand"><img src="icon-192.png" alt=""><div><b>CV Papers</b><span>Vision · VLM · VLA</span></div></div>
-    <nav class="side-nav" id="side-nav"></nav>
-    <div class="side-foot" id="side-foot"></div>
-  </aside>
-
-  <div class="content">
-    <header class="navbar" id="navbar"><div class="navbar-in" id="navbar-in"></div></header>
-    <main id="main"></main>
-  </div>
-
-  <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="progress-top" id="ptop" hidden><i></i></div>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><img src="icon-192.png" alt=""><h1 id="htitle">CV Papers<small id="hsub">Loading the index…</small></h1></div>
+    <div class="top-right">
+      <nav class="tabs glass desk" id="tabs" aria-label="Sections"></nav>
+      <div class="glass pill" id="status" role="status"><span class="dot"></span><span>Starting…</span></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <footer class="foot">Paper metadata from arXiv (thank you to arXiv for use of its open access interoperability). Your library lives in this browser<span id="foot-sync"></span>.</footer>
 </div>
-
-<div class="scrim" id="scrim" hidden></div>
-<section class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
-  <div class="grabber" aria-hidden="true"></div>
-  <div class="sheet-bar">
-    <span class="sheet-bar-title" id="sheet-title"></span>
-    <button class="tbtn close" id="sheet-close" aria-label="Close"></button>
-  </div>
-  <div class="sheet-body" id="sheet-body"></div>
-</section>
-
-<div class="hud" id="toast" role="status" hidden></div>
+<nav class="tabbar glass" id="tabbar" aria-label="Sections"></nav>
+<div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="import-file" accept="application/json,.json" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"></script>
 <script src="app.js?v=dev"></script>
+<script src="reader.js?v=dev"></script>
 </body>
 </html>
