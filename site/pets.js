@@ -43,7 +43,20 @@
     background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); font-size: 14px; opacity: .55; transition: opacity .2s, transform .2s; }
   .petthrow:hover { opacity: 1; transform: scale(1.08); }
   @media (max-width: 899px) { .petthrow { width: 34px; height: 34px; } }
-  @media (prefers-reduced-motion: reduce) { .pet img { transition: none; } .pet .bubble { animation: none; } }`;
+  @media (prefers-reduced-motion: reduce) { .pet img { transition: none; } .pet .bubble { animation: none; } }
+  /* settings block: works inside apps that do not define these components */
+  .pets-settings .srow2 { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); min-height: 52px; }
+  .pets-settings .srow2 .grow { flex: 1; min-width: 0; }
+  .pets-settings .ttl { font-size: 14px; font-weight: 550; }
+  .pets-settings .sub { font-size: 12.5px; color: var(--sub, rgba(220,226,236,.62)); margin-top: 2px; }
+  .pets-settings .form-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .pets-settings .sel { height: 38px; border-radius: 11px; border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.05); color: inherit; padding: 0 10px; font: inherit; font-size: 14px; min-width: 0; }
+  .pets-settings .sel option { background: #1a1f2a; }
+  .pets-settings .switch { -webkit-appearance: none; appearance: none; width: 44px; height: 26px; border-radius: 13px; background: rgba(255,255,255,.14); position: relative; cursor: pointer; flex: none; margin: 0; transition: background-color .25s; }
+  .pets-settings .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .3s cubic-bezier(.32,.72,0,1); }
+  .pets-settings .switch:checked { background: #30D158; }
+  .pets-settings .switch:checked::after { transform: translateX(18px); }
+  @media (max-width: 899px) { .pets-settings .sel { font-size: 16px; height: 42px; } }`;
   document.head.appendChild(css);
 
   /* ---------------- pet model ---------------- */
@@ -205,11 +218,11 @@
   function settings() {
     if (!MAN) return '<div class="nodata">Loading pets…</div>';
     const types = Object.keys(MAN).sort();
-    return `<div class="srow2"><div class="grow"><div class="ttl">Show pets</div><div class="sub">They live on the line under the header. Click to poke, double-click to say hello, drag to move, 🎾 throws a ball.</div></div><input type="checkbox" class="switch" data-pets="on" ${cfg.on ? 'checked' : ''}></div>
-      ${cfg.pets.map((p, i) => `<div class="srow2"><img src="${BASE}${p.type}/${p.color}_idle_8fps.gif" alt="" style="width:36px;height:36px;object-fit:contain;image-rendering:pixelated"><div class="grow"><div class="ttl">${p.name || label(p.type)}</div><div class="sub">${label(p.type)} · ${label(p.color)}</div></div><button class="btn danger" data-pets="rm" data-i="${i}">Remove</button></div>`).join('')}
+    return `<div class="pets-settings"><div class="srow2"><div class="grow"><div class="ttl">Show pets</div><div class="sub">They live on the line under the header. Click to poke, double-click to say hello, drag to move, 🎾 throws a ball.</div></div><input type="checkbox" class="switch" data-pets="on" ${cfg.on ? 'checked' : ''}></div>
+      ${cfg.pets.map((p, i) => `<div class="srow2"><img src="${BASE}${p.type}/${p.color}_idle_8fps.gif" alt="" style="width:36px;height:36px;object-fit:contain;image-rendering:pixelated"><div class="grow"><div class="ttl">${p.name || label(p.type)}</div><div class="sub">${label(p.type)} · ${label(p.color)}</div></div><button type="button" class="btn danger" data-pets="rm" data-i="${i}">Remove</button></div>`).join('')}
       <div class="form-row"><select class="sel" data-pets="type" style="flex:1">${types.map(t => `<option value="${t}">${(MAN[t].emoji ? MAN[t].emoji + ' ' : '') + label(t)}</option>`).join('')}</select>
         <select class="sel" data-pets="color" style="flex:1">${Object.keys(MAN[types[0]].colors).map(c => `<option value="${c}">${label(c)}</option>`).join('')}</select>
-        <button class="btn primary" data-pets="add">Add pet</button><button class="btn glassy" data-pets="ball">🎾 Throw ball</button></div>`;
+        <button type="button" class="btn primary" data-pets="add">Add pet</button><button type="button" class="btn glassy" data-pets="ball">🎾 Throw ball</button></div></div>`;
   }
   document.addEventListener('change', e => {
     const t = e.target.closest('[data-pets]'); if (!t) return;
