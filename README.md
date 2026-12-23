@@ -36,6 +36,10 @@ every day by GitHub Actions.
 - Your data stays yours: everything lives in the browser, optionally synced to a **private gist** on your own GitHub
   account. Export / import JSON, BibTeX and Markdown.
 
+- **Desk pets** walk along the header line: they sit, lie down, walk, run, swipe when poked, chase a thrown ball and
+  sit with it. Pick pets in Settings. Sprites and behaviour sequences come from
+  [vscode-pets](https://github.com/tonybaloney/vscode-pets) (MIT; artwork credits in that project's README).
+
 ## How it works
 
 ```

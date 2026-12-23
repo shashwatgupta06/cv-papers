@@ -699,6 +699,7 @@ function renderSettings() {
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="glass card"><h2>Categories <button class="act" data-act="new-cat">New category</button></h2>
         ${cats.length ? cats.map(c => `<button class="srow" data-act="edit-cat" data-id="${esc(c.id)}"><span><span class="chk" style="background:${ccol(c.color)};width:10px;height:10px;margin-right:12px"></span>${esc(c.name)}</span><span class="n">${cnt('cats', c.id)}</span></button>`).join('') : '<div class="nodata">– No categories yet</div>'}</div>
+      <div class="glass card"><h2>Pets</h2><div data-pets-box>${window.Pets ? Pets.settings() : ''}</div></div>
       <div class="glass card"><h2>Flags <button class="act" data-act="new-flag">New flag</button></h2>
         ${flags.map(f => `<button class="srow" data-act="edit-flag" data-id="${esc(f.id)}"><span><span class="chk" style="background:${ccol(f.color)};width:10px;height:10px;margin-right:12px"></span>${esc(f.name)}</span><span class="n">${cnt('flags', f.id)}</span></button>`).join('')}</div>
       <div class="glass card"><h2>About the index</h2><div class="kv"><span>Papers</span><span>${esc(yearsTxt)}</span><span>Updated</span><span>${META ? new Date(META.built).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '–'}</span></div>
