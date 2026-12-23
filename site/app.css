@@ -435,3 +435,13 @@ footer.foot { margin-top: 30px; color: var(--faint); font-size: 11.5px; text-ali
 .plist .prow { position: relative; height: auto; min-height: var(--row-h); }
 .plist .prow:last-child::after { display: none; }
 .tgroup { scroll-margin-top: 16px; }
+
+/* compact paper item: status mark, title on up to two lines, one meta line */
+.mini { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; width: 100%; text-align: left; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.mini:last-child { border-bottom: 0; }
+.mini .mk { padding-top: 2px; display: flex; justify-content: center; }
+.mini .mk .chk { margin-right: 0; }
+.mini .mt { font-size: 13.5px; font-weight: 550; line-height: 1.35; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mini .mm { grid-column: 2; font-size: 11.5px; color: var(--faint); display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; }
+.mini .mm .st { font-size: 11.5px; }
+.mini:hover .mt { color: #fff; }

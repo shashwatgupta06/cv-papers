@@ -440,10 +440,16 @@ function renderHome() {
   </div>
   <aside class="side">
     <div class="glass card"><h2>Reading queue <button class="act" data-go="#/library/flag/to-read">All</button></h2>
-      ${queue.length ? queue.map(p => `<button class="srow" data-go="#/read/${esc(p.id)}"><span>${chk(p.id)}${esc(p.title)}</span><span class="n">${esc(readState(p.id).cls === 'new' ? 'not opened' : readState(p.id).label)}</span></button>`).join('') : '<div class="nodata">– Flag papers “To read” to build your queue</div>'}</div>
+      ${queue.length ? queue.map(p => mini(p)).join('') : '<div class="nodata">– Flag papers “To read” to build your queue</div>'}</div>
     <div class="glass card fill"><h2>Your library <button class="act" data-go="#/library">Open</button></h2><div class="scroll" id="quick"></div></div>
   </aside></div>`;
   fillQuick();
+}
+/* compact paper item used in side panels */
+function mini(p, extra) {
+  const st = readState(p.id), t = topicNames(bitsOf(p), 1)[0];
+  return `<button class="mini" data-go="#/read/${esc(p.id)}"><span class="mk">${chk(p.id)}</span><span class="mt" title="${esc(p.title)}">${esc(p.title || p.id)}</span>
+    <span class="mm"><span class="st ${st.cls}">${esc(st.label)}</span>${t ? `<span>${esc(t)}</span>` : ''}${extra ? `<span>${esc(extra)}</span>` : ''}</span></button>`;
 }
 /* topic bits of a saved paper, from the live index when it is loaded */
 function bitsOf(p) { const i = ID2I.get(p.id); return i !== undefined ? ROWS[i][4] : (p.bits || 0); }
@@ -465,7 +471,7 @@ function fillQuick() {
     ${groups.map(([t, ps]) => `<button class="srow" data-go="#/library/topic/${encodeURIComponent(t)}"><span>${esc(t)}</span><span class="n">${ps.length} · ${ps.filter(p => readState(p.id).cls === 'read').length} read</span></button>`).join('')}
     ${liveCats().length ? `<div class="k" style="margin:16px 0 8px">Categories</div><div class="picker">${liveCats().map(c => `<button class="chip" data-go="#/library/cat/${esc(c.id)}"><span class="sw" style="background:${ccol(c.color)}"></span>${esc(c.name)}</button>`).join('')}</div>` : ''}
     <div class="k" style="margin:16px 0 6px">Recently saved</div>
-    <table><tbody>${recent.map(p => `<tr data-go="#/read/${esc(p.id)}"><td class="t" title="${esc(p.title)}">${esc(p.title)}</td><td>${stHtml(p.id)}</td></tr>`).join('')}</tbody></table>`;
+    ${recent.map(p => mini(p, 'saved ' + ago(p.added))).join('')}`;
 }
 
 /* ---------------- Browse ---------------- */
@@ -526,7 +532,7 @@ function renderBrowse() {
       <div class="srow2"><div class="grow"><div class="ttl">Hide papers I have opened</div></div><input type="checkbox" class="switch" id="f-unseen" ${S.unseen ? 'checked' : ''}></div>
       <div class="srow2"><div class="grow"><div class="ttl">Match all selected topics</div><div class="sub">Off: any of them</div></div><input type="checkbox" class="switch" id="f-all" ${S.topicMode === 'all' ? 'checked' : ''}></div>
     </div>
-    <div class="glass card fill"><h2>Recently opened</h2><div class="scroll">${recent.length ? `<table><tbody>${recent.map(r => `<tr data-go="#/read/${esc(r.id)}"><td class="t" title="${esc(r.title)}">${esc(r.title || r.id)}</td><td>${stHtml(r.id)}</td></tr>`).join('')}</tbody></table>` : '<div class="nodata">– Papers you open appear here</div>'}</div></div>
+    <div class="glass card fill"><h2>Recently opened</h2><div class="scroll">${recent.length ? recent.map(r => mini(r, ago(r.updated))).join('') : '<div class="nodata">– Papers you open appear here</div>'}</div></div>
   </aside></div>`;
   browseList.mount($('#vlist'));
   applyFilter(true);
@@ -614,7 +620,7 @@ function renderNotebook() {
     <div class="glass card" id="nbres"></div>
   </div>
   <aside class="side">
-    <div class="glass card fill"><h2>Papers</h2><div class="scroll">${papers.length ? papers.map(p => `<button class="srow" data-go="#/read/${esc(p.id)}"><span>${chk(p.id)}${esc(p.s.title)}</span><span class="n">${p.anns.length}</span></button>`).join('') : '<div class="nodata">– Highlight passages while reading and they gather here</div>'}</div></div>
+    <div class="glass card fill"><h2>Papers</h2><div class="scroll">${papers.length ? papers.map(p => mini({ id: p.id, title: p.s.title, bits: p.s.bits }, `${p.anns.length} highlight${p.anns.length === 1 ? '' : 's'}`)).join('') : '<div class="nodata">– Highlight passages while reading and they gather here</div>'}</div></div>
   </aside></div>`;
   const draw = () => {
     const toks = tokens(S.nbQ), col = $('#nbcol').value;
