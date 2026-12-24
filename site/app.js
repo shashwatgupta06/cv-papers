@@ -304,7 +304,7 @@ function route() {
   if (VIEW.name !== 'read') setHeader();
   if (VIEW.name === 'read') { window.Reader.open(VIEW.id, { ann: VIEW.ann, keepView: prev === 'read' }); }
   else ({ home: renderHome, browse: renderBrowse, library: renderLibrary, notebook: renderNotebook, settings: renderSettings })[VIEW.name]();
-  if (prev !== VIEW.name || VIEW.name === 'library') { main.classList.remove('view-in'); void main.offsetWidth; main.classList.add('view-in'); if (VIEW.name !== 'read') scrollTo(0, 0); }
+  if (prev !== VIEW.name || VIEW.name === 'library') { main.classList.remove('view-in'); void main.offsetWidth; main.classList.add('view-in'); clearTimeout(route.t); route.t = setTimeout(() => main.classList.remove('view-in'), 1000); if (VIEW.name !== 'read') scrollTo(0, 0); }
   bindTilt();
 }
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
@@ -890,5 +890,13 @@ function start() {
   if (SYNC.token) syncNow();
   aiCheck();
 }
-window.addEventListener('DOMContentLoaded', start);
+/* Home-screen app: at launch and on return iOS reports a short viewport until the first scroll; a 1px nudge fixes it */
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function nudgeViewport() {
+  if (!standalone) return;
+  requestAnimationFrame(() => { const y = scrollY; scrollTo(0, y + 1); requestAnimationFrame(() => scrollTo(0, y)); });
+}
+addEventListener('pageshow', nudgeViewport);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(nudgeViewport, 60); });
+window.addEventListener('DOMContentLoaded', () => { start(); nudgeViewport(); setTimeout(nudgeViewport, 350); });
 window.__appOk = true;   // the app started; sw-client only self-heals when this never ran
