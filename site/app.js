@@ -877,7 +877,8 @@ function start() {
   // Resume: on app launch (not on reloads within the session) go back to where you were reading.
   let launched = false;
   try { launched = sessionStorage.getItem('cvp-launched'); sessionStorage.setItem('cvp-launched', '1'); } catch {}
-  if (!launched && (!location.hash || location.hash === '#/' || location.hash === '#/home') && LIB.last && LIB.last.paper && now() - (LIB.last.t || 0) < 30 * 86400e3) {
+  // an explicit #/home (e.g. from Control Center) always lands on home; only a bare launch resumes
+  if (!launched && (!location.hash || location.hash === '#/') && LIB.last && LIB.last.paper && now() - (LIB.last.t || 0) < 30 * 86400e3) {
     history.replaceState(null, '', '#/read/' + encodeURIComponent(LIB.last.paper));
     window.__resume = LIB.last;
   }
