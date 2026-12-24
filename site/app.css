@@ -20,8 +20,8 @@ body {
   font-family: var(--font); color: var(--ink); font-size: 14px; line-height: 1.45; letter-spacing: -.005em;
   background: radial-gradient(1400px 900px at 15% -20%, rgba(10, 132, 255, .22), transparent 60%),
     radial-gradient(1200px 800px at 110% 10%, rgba(94, 92, 230, .16), transparent 60%),
-    linear-gradient(180deg, #0B0E14 0%, #0E131C 60%, #0B0F16 100%);
-  background-color: #0B0E14; background-attachment: fixed; -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    linear-gradient(160deg, #143E7A 0%, #1B2C6C 55%, #2A1F6E 100%);
+  background-color: #143E7A; background-attachment: fixed; -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
 a { color: var(--acc); text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; letter-spacing: inherit; }
@@ -269,7 +269,7 @@ mark.q { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px
 .paper .ltx_note_mark { color: var(--acc); }
 .paper .ltx_ERROR { color: var(--faint); }
 .figask { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; color: #fff;
-  background: rgba(20, 24, 33, .72); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: .8; transition: opacity .2s, transform .2s; }
+  background: rgba(14, 23, 57, .72); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: .8; transition: opacity .2s, transform .2s; }
 .figask:hover { opacity: 1; transform: scale(1.06); }
 .paper mark.hl { color: inherit; border-radius: 3px; padding: 1px 0; cursor: pointer; transition: background-color .4s, box-shadow .4s; animation: bloom .6s var(--ease); }
 @keyframes bloom { from { background-color: transparent; } }
@@ -295,7 +295,7 @@ mark.q { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* selection toolbar */
-.selbar { position: fixed; z-index: 45; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; background: rgba(28, 32, 42, .86);
+.selbar { position: fixed; z-index: 45; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; background: rgba(19, 31, 76, .86);
   border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
   box-shadow: 0 16px 40px rgba(0, 0, 0, .5); animation: pop .22s var(--ease); }
 .selbar.closing { animation: unpop .16s ease-in forwards; }
@@ -324,7 +324,7 @@ mark.q { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } }
 @media (max-width: 1200px) {
   .rpanel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 78vh; z-index: 35; border-radius: 22px 22px 0 0; transform: translateY(100%); transition: transform .42s var(--ease);
-    background: linear-gradient(180deg, rgba(36, 41, 54, .92), rgba(22, 26, 35, .96)); padding-bottom: env(safe-area-inset-bottom); }
+    background: linear-gradient(180deg, rgba(24, 40, 97, .92), rgba(15, 25, 62, .96)); padding-bottom: env(safe-area-inset-bottom); }
   .rpanel.open { transform: none; }
   .rpanel .grab { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .25); margin: 8px auto 0; flex: none; }
 }
@@ -398,7 +398,7 @@ mark.q { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px
 .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .5); animation: fadein .25s ease; }
 .scrim.closing { animation: unfade .25s ease forwards; }
 .modal { position: fixed; z-index: 61; left: 50%; top: 50%; width: min(460px, calc(100vw - 32px)); transform: translate(-50%, -50%); padding: 24px; animation: mpop .3s var(--ease);
-  background: linear-gradient(180deg, rgba(40, 46, 60, .94), rgba(26, 30, 40, .96)); max-height: 86vh; overflow-y: auto; }
+  background: linear-gradient(180deg, rgba(27, 44, 109, .94), rgba(18, 29, 71, .96)); max-height: 86vh; overflow-y: auto; }
 .modal.closing { animation: munpop .2s ease-in forwards; }
 @keyframes mpop { from { opacity: 0; transform: translate(-50%, -48%) scale(.97); } }
 @keyframes munpop { to { opacity: 0; transform: translate(-50%, -49%) scale(.97); } }
@@ -408,7 +408,7 @@ mark.q { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px
 
 /* toast */
 .toast { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; padding: 11px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 550;
-  display: flex; gap: 14px; align-items: center; background: rgba(36, 41, 54, .92); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 14px 36px rgba(0, 0, 0, .5);
+  display: flex; gap: 14px; align-items: center; background: rgba(24, 40, 97, .92); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 14px 36px rgba(0, 0, 0, .5);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); animation: trise .35s var(--ease); max-width: calc(100vw - 32px); }
 .toast button { color: var(--acc); font-weight: 650; }
 .toast.closing { animation: tdrop .25s ease-in forwards; }
