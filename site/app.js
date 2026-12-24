@@ -891,3 +891,4 @@ function start() {
   aiCheck();
 }
 window.addEventListener('DOMContentLoaded', start);
+window.__appOk = true;   // the app started; sw-client only self-heals when this never ran
