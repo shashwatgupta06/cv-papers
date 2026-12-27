@@ -27,6 +27,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 log = logging.getLogger("papers_ai")
 
+
+def _log_claude_usage(app, d, model=""):
+    """one line per claude -p call in ~/.local/share/app-usage/claude.jsonl, read by Control Center"""
+    try:
+        u = d.get("usage") or {}
+        rec = {"ts": time.time(), "app": app, "model": ",".join((d.get("modelUsage") or {}).keys()) or model or "",
+               "cost_usd": d.get("total_cost_usd") or 0, "in": u.get("input_tokens", 0), "out": u.get("output_tokens", 0),
+               "cache_w": u.get("cache_creation_input_tokens", 0), "cache_r": u.get("cache_read_input_tokens", 0)}
+        p = os.path.expanduser("~/.local/share/app-usage")
+        os.makedirs(p, mode=0o700, exist_ok=True)
+        with open(os.path.join(p, "claude.jsonl"), "a") as f:
+            f.write(json.dumps(rec) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
 SYSTEM_PROMPT = """You are a patient, precise research mentor helping one reader study a computer-vision paper. \
 The reader has selected a passage, equation or figure in the paper (or asks about the whole paper).
 
@@ -224,6 +239,7 @@ class Runner:
                 elif t == "result":
                     final = d.get("result")
                     is_error = bool(d.get("is_error"))
+                    _log_claude_usage("papers", d)
         finally:
             if proc.returncode is None:
                 try:
